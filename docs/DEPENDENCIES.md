@@ -86,7 +86,7 @@ out of it, and puts that in the archive at `node/bin/node`.
 
 | Download | Version | Why it is here |
 |---|---|---|
-| `node-v24.18.0-linux-x64.tar.xz` and `node-v24.18.0-linux-arm64.tar.xz` | 24.18.0 | The workers are Node programs, and a release that carried no runtime would only run for someone who had already installed Node. It is the official build from `nodejs.org`, pinned by SHA-256 in `scripts/release/node.sh`, cached under `~/.cache/nerdgenie-release` so it is fetched once per machine, and stripped to the one program: npm, the C headers, and the documentation are all left behind |
+| `node-v24.22.1-linux-x64.tar.xz` and `node-v24.22.1-linux-arm64.tar.xz` | 24.22.1 | The workers are Node programs, and a release that carried no runtime would only run for someone who had already installed Node. It is the official build from `nodejs.org`, pinned by SHA-256 in `scripts/release/node.sh`, cached under `~/.cache/nerdgenie-release` so it is fetched once per machine, and stripped to the one program: npm, the C headers, and the documentation are all left behind |
 
 This is not a library anything imports, and nothing in `go.mod` or either
 `package.json` changes because of it. Raising the version means fetching the new

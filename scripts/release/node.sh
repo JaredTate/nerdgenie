@@ -19,12 +19,12 @@ set -eu
 # The Node runtime every release carries. Raising it means fetching the new
 # checksums from https://nodejs.org/dist/v<version>/SHASUMS256.txt and writing
 # them below; docs/DEPENDENCIES.md says why this runtime is pinned at all.
-node_version=24.18.0
+node_version=24.22.1
 
 amd64_file="node-v${node_version}-linux-x64.tar.xz"
-amd64_sum="55aa7153f9d88f28d765fcdad5ae6945b5c0f98a36881703817e4c450fa76742"
+amd64_sum="6c172a9ab6718f7b801fb5a7bd486af2ee5e32758086a04b84fcce2aa77095e6"
 arm64_file="node-v${node_version}-linux-arm64.tar.xz"
-arm64_sum="58c9520501f6ae2b52d5b210444e24b9d0c029a58c5011b797bc1fe7105886f6"
+arm64_sum="dbabf7a1cbf947e6059ffad2c27b80041db97dea1e553b62afdee7f13fca336e"
 
 # The cache sits where a machine keeps downloads rather than inside the checkout,
 # so that a release never makes the working tree dirty and "make clean" does not

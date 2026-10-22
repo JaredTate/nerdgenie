@@ -191,7 +191,7 @@ func nodeProgram(t *testing.T) string {
 	if found, err := exec.LookPath("node"); err == nil {
 		return found
 	}
-	fallback := filepath.Join(os.Getenv("HOME"), ".nvm", "versions", "node", "v24.18.0", "bin", "node")
+	fallback := filepath.Join(os.Getenv("HOME"), ".nvm", "versions", "node", "v24.22.1", "bin", "node")
 	if _, err := os.Stat(fallback); err == nil {
 		return fallback
 	}

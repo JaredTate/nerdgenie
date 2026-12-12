@@ -407,12 +407,18 @@ func shortNamesOf(paths []string) string {
 	return shortNames(paths, MaxChangedFilesNamed)
 }
 
-// shortNames names files by their last path element, at most the number given,
-// and says how many more there were.
+// shortNames names unique files by their last path element, at most the number
+// given, preserving order, and says how many more there were.
 func shortNames(paths []string, most int) string {
 	names := make([]string, 0, len(paths))
+	seen := make(map[string]bool, len(paths))
 	for _, path := range paths {
-		names = append(names, path[strings.LastIndex(path, "/")+1:])
+		short := path[strings.LastIndex(path, "/")+1:]
+		if seen[short] {
+			continue
+		}
+		seen[short] = true
+		names = append(names, short)
 	}
 	if len(names) <= most {
 		return strings.Join(names, ", ")

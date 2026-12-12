@@ -216,3 +216,22 @@ func TestTheWorkerIsToldWhichChromeToStart(t *testing.T) {
 		t.Errorf("with no Chrome on the PATH the worker is started with %v, and it should be started as before so that it reports its own failure", untold)
 	}
 }
+
+// TestReadLogDrainsLinesPastTheLineCap proves a single stderr line longer than
+// mostLogLineBytes is capped cleanly and never stops the reader from draining
+// later log lines.
+func TestReadLogDrainsLinesPastTheLineCap(t *testing.T) {
+	notes := &noteBook{}
+	huge := strings.Repeat("x", mostLogLineBytes*3)
+	input := strings.NewReader(huge + "\nline after huge error\n")
+
+	readLog(input, notes.write)
+
+	recorded := notes.lines
+	if len(recorded) != 2 {
+		t.Fatalf("readLog captured %d lines after a huge stderr line, want 2", len(recorded))
+	}
+	if !strings.Contains(recorded[1], "line after huge error") {
+		t.Errorf("second line was %q, want it to carry the line after the huge error", recorded[1])
+	}
+}

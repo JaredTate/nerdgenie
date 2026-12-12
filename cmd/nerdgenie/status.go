@@ -149,7 +149,7 @@ func (running *agent) fillTheTask(fields map[string]string, number string) {
 	fields[contract.StatusFieldFailures] = failureLines(held.Lessons.Failures)
 	fields[contract.StatusFieldCachedTokens] = strconv.Itoa(held.Header.Cost.CachedInputTokens)
 	fields[contract.StatusFieldRound] = strconv.Itoa(keeper.LatestCheckpoint())
-	fields[contract.StatusFieldTaskStarted] = taskStartedAt(ctx, running.events, number)
+	fields[contract.StatusFieldTaskStarted] = running.cachedTaskStartedAt(ctx, number)
 }
 
 // failureLines writes a task's failures the way StatusFieldFailures carries
@@ -161,6 +161,28 @@ func failureLines(failures []contract.Failure) string {
 		lines = append(lines, onOneLine(failure.ID+" "+failure.Text+" Cause: "+failure.Cause))
 	}
 	return strings.Join(lines, "\n")
+}
+
+// cachedTaskStartedAt returns when the named task began, caching the value per
+// task number on the agent so 500ms status refreshes do not rescan the event
+// log every half second.
+func (running *agent) cachedTaskStartedAt(ctx context.Context, number string) string {
+	running.busyGuard.Lock()
+	if running.taskStartedID == number && running.taskStartedTime != "" {
+		cached := running.taskStartedTime
+		running.busyGuard.Unlock()
+		return cached
+	}
+	running.busyGuard.Unlock()
+
+	started := taskStartedAt(ctx, running.events, number)
+	if started != "" {
+		running.busyGuard.Lock()
+		running.taskStartedID = number
+		running.taskStartedTime = started
+		running.busyGuard.Unlock()
+	}
+	return started
 }
 
 // taskStartedAt is when a task began, which is the time of its first event in

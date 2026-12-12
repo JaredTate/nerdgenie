@@ -18,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 
 	"github.com/JaredTate/nerdgenie/internal/contract"
 )
@@ -93,6 +94,11 @@ type Builder struct {
 	maxOutputTokens int
 	boundary        string
 	skills          string
+
+	evictGuard     sync.Mutex
+	evictTaskID    string
+	evictFirstText string
+	evictFrom      int
 }
 
 // BuildInput is everything one turn hands the builder.

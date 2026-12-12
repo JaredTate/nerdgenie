@@ -87,7 +87,7 @@ func (builder *Builder) messagesFor(input BuildInput, parts recordParts, known s
 		return nil, err
 	}
 
-	onTheTable := fitNewestFirst(wrapToolResults(conversation, builder.boundary), room)
+	onTheTable := builder.fitConversation(input.Record.Header.ID, wrapToolResults(conversation, builder.boundary), room)
 	recordResults = recordResults[:0]
 	if listed := resultsThatLeftTheTable(parts.Results, labelsOn(onTheTable)); listed != "" {
 		recordResults = append(recordResults, asUserMessage(recordResultsHeading, MarkResultLines(builder.boundary, listed)))
@@ -200,6 +200,49 @@ func resultsThatLeftTheTable(listed string, onTheTable map[string]bool) string {
 		return ""
 	}
 	return strings.Join(kept, "\n")
+}
+
+// evictionHeadroomPercent is the share of conversation room kept after an
+// overflow eviction, leaving a buffer so the next turns append to a stable
+// prefix instead of shifting the window and busting the KV cache every turn.
+const evictionHeadroomPercent = 85
+
+// fitConversation applies the builder's chunk-eviction watermark for the active
+// task so turns after an eviction keep a stable prefix until the buffer fills
+// again. When messages overflow room, it evicts down to evictionHeadroomPercent
+// of room and records the new watermark.
+func (builder *Builder) fitConversation(taskID string, messages []contract.Message, room int) []contract.Message {
+	if len(messages) == 0 {
+		return nil
+	}
+	firstText := messages[0].Text
+	builder.evictGuard.Lock()
+	start := 0
+	if builder.evictTaskID == taskID && builder.evictFirstText == firstText && builder.evictFrom > 0 && builder.evictFrom < len(messages) {
+		start = builder.evictFrom
+	} else {
+		builder.evictTaskID = taskID
+		builder.evictFirstText = firstText
+		builder.evictFrom = 0
+	}
+	builder.evictGuard.Unlock()
+
+	candidate := withoutOrphanResults(messages[start:])
+	if totalTokens(candidate) <= room {
+		return candidate
+	}
+	target := room * evictionHeadroomPercent / 100
+	kept := fitNewestFirst(messages, target)
+	if len(kept) == 0 {
+		kept = fitNewestFirst(messages, room)
+	}
+	newStart := len(messages) - len(kept)
+	builder.evictGuard.Lock()
+	if builder.evictTaskID == taskID && builder.evictFirstText == firstText {
+		builder.evictFrom = newStart
+	}
+	builder.evictGuard.Unlock()
+	return kept
 }
 
 // fitNewestFirst keeps as many of the most recent messages as the window holds,

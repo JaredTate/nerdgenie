@@ -162,6 +162,8 @@ docs/WORK_PLAN.md
 docs/audit_report.md
 docs/bench/hermes-1.png
 docs/bench/nerdgenie-1.png
+docs/bench/nerdgenie-qwen4-followup.png
+docs/bench/nerdgenie-qwen4-sc117.png
 docs/bench/opencode-1.png
 docs/bench/opencode-2.png
 docs/briefs/wave-0/0.1-ready-to-build.md
@@ -216,6 +218,7 @@ docs/html/build.ts
 docs/html/harness-v2.html
 docs/html/nerdgenie-plan.html
 docs/html/nerdgenie.html
+docs/html/qwen4-harness-audit-2026-12.html
 docs/html/work-plan.html
 docs/ideas/2026-09-06-five-ideas.md
 docs/nightly/2026-09-06-b-first-line-mark.md
@@ -713,10 +716,12 @@ internal/loop/picture.go
 internal/loop/picture_test.go
 internal/loop/pinned_test.go
 internal/loop/polling_test.go
+internal/loop/posttask_handoff_test.go
 internal/loop/probes.go
 internal/loop/probes_test.go
 internal/loop/problems_test.go
 internal/loop/progress.go
+internal/loop/progress_norm_test.go
 internal/loop/progress_test.go
 internal/loop/projectdocs_test.go
 internal/loop/projectfolder.go

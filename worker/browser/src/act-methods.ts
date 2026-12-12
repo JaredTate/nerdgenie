@@ -309,7 +309,7 @@ export async function clickMethod(
       });
     }
   }
-  if (!nothingHappened(first.snapshot, first) || before === undefined) {
+  if (before === undefined || !nothingHappened(before, first)) {
     return first;
   }
   const later = await actAndAssert(
@@ -327,7 +327,7 @@ export async function clickMethod(
   // The later look is only a wait, so the element it aimed at is the same one,
   // and it carries the state the first look found, as it carries what a point hit.
   later.aimedState = first.aimedState;
-  if (!nothingHappened(later.snapshot, later)) {
+  if (!nothingHappened(before, later)) {
     session.log("the click changed nothing at first, and the page had changed a moment later.");
     return later;
   }

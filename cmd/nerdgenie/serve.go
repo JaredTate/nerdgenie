@@ -207,13 +207,15 @@ type agent struct {
 
 	signal *signalchannel.Channel
 
-	busyGuard  sync.Mutex
-	busy       bool
-	modelInUse string
-	recordLine string
-	toolLine   string
-	holding    int64
-	handedOver bool
+	busyGuard       sync.Mutex
+	busy            bool
+	modelInUse      string
+	recordLine      string
+	toolLine        string
+	holding         int64
+	taskStartedID   string
+	taskStartedTime string
+	handedOver      bool
 }
 
 // openAgent makes the home folder if it is not there, reads the configuration,

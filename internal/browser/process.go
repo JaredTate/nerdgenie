@@ -214,12 +214,28 @@ func stopProcess(running *exec.Cmd, requests io.Closer, pid int) error {
 }
 
 // readLog copies the worker's own log lines into this program's log, one line at
-// a time and each one capped.
+// a time and each one capped, always draining any oversized remainder so a long
+// error line can never stop stderr from being read and deadlock the worker.
 func readLog(complaints io.Reader, note func(format string, arguments ...any)) {
-	lines := bufio.NewScanner(complaints)
-	lines.Buffer(make([]byte, 0, 1024), mostLogLineBytes)
-	for lines.Scan() {
-		note("browser worker: %s", lines.Text())
+	reader := bufio.NewReaderSize(complaints, mostLogLineBytes)
+	var line []byte
+	for {
+		chunk, err := reader.ReadSlice('\n')
+		if len(line) < mostLogLineBytes {
+			take := min(len(chunk), mostLogLineBytes-len(line))
+			line = append(line, chunk[:take]...)
+		}
+		if errors.Is(err, bufio.ErrBufferFull) {
+			continue
+		}
+		if len(line) > 0 || err == nil {
+			text := strings.TrimRight(string(line), "\r\n")
+			note("browser worker: %s", text)
+			line = line[:0]
+		}
+		if err != nil {
+			return
+		}
 	}
 }
 

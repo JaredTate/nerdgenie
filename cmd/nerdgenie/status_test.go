@@ -1,10 +1,13 @@
 package main
 
 import (
+	"context"
 	"testing"
 	"time"
 
 	"github.com/JaredTate/nerdgenie/internal/contract"
+	"github.com/JaredTate/nerdgenie/internal/record"
+	"github.com/JaredTate/nerdgenie/internal/testkit"
 )
 
 // TestTheStatusCarriesTheJobOfTheRunningTask is what the side panel draws the
@@ -93,5 +96,39 @@ func TestTheStatusCarriesWhenTheJobAndItsTasksBegan(t *testing.T) {
 	fillTheJobTiming(empty, held, contract.JobTiming{})
 	if empty[contract.StatusFieldJobStarted] != "" || empty[contract.StatusFieldJobTaskTimes] != "" {
 		t.Errorf("a job with no moments sends %q and %q, want both empty", empty[contract.StatusFieldJobStarted], empty[contract.StatusFieldJobTaskTimes])
+	}
+}
+
+type statusCountingStore struct {
+	contract.Store
+	byTaskCalls int
+}
+
+func (counted *statusCountingStore) ByTask(ctx context.Context, taskID string) ([]contract.Event, error) {
+	counted.byTaskCalls++
+	return counted.Store.ByTask(ctx, taskID)
+}
+
+// TestFillTheTaskReadsTheTaskLogOncePerRefresh proves streaming status ticks do
+// not scan the task's event log a second time just to look up when it started.
+func TestFillTheTaskReadsTheTaskLogOncePerRefresh(t *testing.T) {
+	store := &statusCountingStore{Store: testkit.NewFakeStore()}
+	if _, err := record.New(t.Context(), store, record.Start{
+		Kind: contract.RecordTask, ID: "7", Origin: "terminal", Ask: "check the build", NoRoundBudget: true, NoTimeBudget: true,
+	}); err != nil {
+		t.Fatalf("cannot seed the task record: %v", err)
+	}
+	running := &agent{events: store}
+
+	fields := map[string]string{}
+	for range 4 {
+		running.fillTheTask(fields, "7")
+	}
+
+	if fields[contract.StatusFieldTaskStarted] == "" {
+		t.Fatal("fillTheTask left taskStarted empty")
+	}
+	if store.byTaskCalls != 5 {
+		t.Errorf("fillTheTask scanned ByTask %d times across 4 refreshes, want 5 (4 keeper loads + 1 cached start lookup)", store.byTaskCalls)
 	}
 }

@@ -145,6 +145,9 @@ func (keeper *Keeper) addResultLine(ctx context.Context, callID string, summary 
 	if err := keeper.storeResult(ctx, StoredResult{ID: id, CallID: callID, Summary: line, Text: text}); err != nil {
 		return "", err
 	}
+	if number, valid := ResultNumber(keeper.record.Header, id); valid && number > keeper.highestResult {
+		keeper.highestResult = number
+	}
 	written := keeper.change(ctx, func(into *contract.Record) error {
 		into.Work.Results = append(into.Work.Results, contract.ResultLine{ID: id, Summary: line})
 		return nil
@@ -156,29 +159,36 @@ func (keeper *Keeper) addResultLine(ctx context.Context, callID string, summary 
 }
 
 // nextResultLabel is the label the next result takes: one above the highest this
-// record has ever written, read from the log rather than from the record in hand.
-// It matters after a wind-back, where the record in hand has fewer results than
-// the log remembers: handing out a label twice would leave the two paths' evidence
-// under one name, and a replay of the abandoned one would read the wrong text.
+// record has ever written, read once from the log and cached on the keeper.
+// Reading from the log once matters after a wind-back, where the record in hand
+// has fewer results than the log remembers: handing out a label twice would
+// leave the two paths' evidence under one name.
 func (keeper *Keeper) nextResultLabel(ctx context.Context) (string, error) {
-	events, err := keeper.store.ByTask(ctx, keeper.LogKey())
-	if err != nil {
-		return "", fmt.Errorf("cannot read the log of %s %s to label the next result: %w", keeper.Kind(), keeper.ID(), err)
+	if !keeper.resultSeeded {
+		events, err := keeper.store.ByTask(ctx, keeper.LogKey())
+		if err != nil {
+			return "", fmt.Errorf("cannot read the log of %s %s to label the next result: %w", keeper.Kind(), keeper.ID(), err)
+		}
+		highest := keeper.highestResultNumber()
+		for _, event := range events {
+			if event.Kind != contract.EventToolResult {
+				continue
+			}
+			stored := StoredResult{}
+			if err := json.Unmarshal(event.Body, &stored); err != nil {
+				continue
+			}
+			if number, valid := ResultNumber(keeper.record.Header, stored.ID); valid && number > highest {
+				highest = number
+			}
+		}
+		keeper.highestResult = highest
+		keeper.resultSeeded = true
 	}
-	highest := keeper.highestResultNumber()
-	for _, event := range events {
-		if event.Kind != contract.EventToolResult {
-			continue
-		}
-		stored := StoredResult{}
-		if err := json.Unmarshal(event.Body, &stored); err != nil {
-			continue
-		}
-		if number, valid := ResultNumber(keeper.record.Header, stored.ID); valid && number > highest {
-			highest = number
-		}
+	if current := keeper.highestResultNumber(); current > keeper.highestResult {
+		keeper.highestResult = current
 	}
-	return nextResultID(keeper.record.Header, highest), nil
+	return nextResultID(keeper.record.Header, keeper.highestResult), nil
 }
 
 // storeResult writes the whole text of one result into the log before the

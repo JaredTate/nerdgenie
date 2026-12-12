@@ -152,6 +152,11 @@ type Keeper struct {
 	oncePerRound bool
 	// unsaved says there are changes since the last checkpoint.
 	unsaved bool
+	// highestResult caches the highest result number ever written under this
+	// log key once read from the log, so adding results stays O(1) while still
+	// never reusing a label after a wind-back.
+	highestResult int
+	resultSeeded  bool
 }
 
 // New creates a record on the first tool call and saves the first checkpoint.

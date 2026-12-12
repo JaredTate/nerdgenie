@@ -253,3 +253,40 @@ func TestAPinnedResultOnTheTableIsNotDuplicatedBelowIt(t *testing.T) {
 		t.Errorf("pinned result r1 was duplicated in recordResults even though it is on the table:\n%s", whole)
 	}
 }
+
+// TestOverflowEvictsInChunksToKeepThePrefixCached proves that once a task
+// overflows the window, the builder drops a chunk of oldest messages so the
+// next turn keeps the exact same first message and preserves the KV cache.
+func TestOverflowEvictsInChunksToKeepThePrefixCached(t *testing.T) {
+	builder := newTestBuilder(t, Options{MaxOutputTokens: 1000})
+	firstInput := sampleInput()
+	firstInput.ContextLength = 9000
+	firstInput.Messages = roundsOfConversation(30, 800)
+
+	firstRequest, err := builder.Build(t.Context(), firstInput)
+	if err != nil {
+		t.Fatalf("first build failed: %v", err)
+	}
+	secondInput := firstInput
+	secondInput.Messages = roundsOfConversation(31, 800)
+	secondRequest, err := builder.Build(t.Context(), secondInput)
+	if err != nil {
+		t.Fatalf("second build failed: %v", err)
+	}
+
+	firstHead := firstAssistantText(firstRequest)
+	secondHead := firstAssistantText(secondRequest)
+	if firstHead == "" || firstHead != secondHead {
+		t.Errorf("prefix shifted on the very next turn after eviction (%q -> %q), busting the KV cache",
+			firstHead, secondHead)
+	}
+}
+
+func firstAssistantText(request contract.Request) string {
+	for _, message := range request.Messages {
+		if message.Role == contract.RoleAssistant {
+			return message.Text
+		}
+	}
+	return ""
+}

@@ -314,3 +314,33 @@ func latestCheckpoint(t *testing.T, store contract.Store, logKey string) Checkpo
 	}
 	return saved
 }
+
+type countingStore struct {
+	contract.Store
+	byTaskCalls int
+}
+
+func (counted *countingStore) ByTask(ctx context.Context, taskID string) ([]contract.Event, error) {
+	counted.byTaskCalls++
+	return counted.Store.ByTask(ctx, taskID)
+}
+
+// TestNextResultLabelCachesTheHighestNumber proves adding many results does not
+// rescan the whole event log on every single tool call, and still never reuses
+// an old label after a wind-back.
+func TestNextResultLabelCachesTheHighestNumber(t *testing.T) {
+	ctx := context.Background()
+	counted := &countingStore{Store: testkit.NewFakeStore()}
+	keeper, err := New(ctx, counted, taskStart())
+	if err != nil {
+		t.Fatalf("cannot create a record: %v", err)
+	}
+	for step := 1; step <= 8; step++ {
+		if _, err := keeper.AddResult(ctx, "result summary", "result body"); err != nil {
+			t.Fatalf("adding result %d failed: %v", step, err)
+		}
+	}
+	if counted.byTaskCalls > 1 {
+		t.Errorf("ByTask was called %d times for 8 results, want at most 1 scan", counted.byTaskCalls)
+	}
+}

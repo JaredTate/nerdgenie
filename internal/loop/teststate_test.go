@@ -125,3 +125,19 @@ func TestTheFailingNamesAreBounded(t *testing.T) {
 		t.Errorf("the situation line reads %q, want %d names and a count of the rest", line, MaxFailingTestsNamed)
 	}
 }
+
+// TestShortNamesDeduplicatesRelativeAndFullPaths proves a file recorded once by
+// its short path and once by its full path is named only once in the situation.
+func TestShortNamesDeduplicatesRelativeAndFullPaths(t *testing.T) {
+	got := shortNames([]string{
+		"game.js",
+		"index.html",
+		"/tmp/work/game.js",
+		"/tmp/work/index.html",
+		"/tmp/work/tests/game.test.mjs",
+	}, MaxFilesInTheSituation)
+	want := "game.js, index.html, game.test.mjs"
+	if got != want {
+		t.Errorf("shortNames returned %q, want %q", got, want)
+	}
+}

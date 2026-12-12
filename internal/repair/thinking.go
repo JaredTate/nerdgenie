@@ -16,8 +16,9 @@ import (
 // itself. They are matched whatever case the model wrote them in, and they are
 // compiled once because they are looked for on every reply.
 var (
-	thinkOpenTag  = regexp.MustCompile(`(?i)<think>`)
-	thinkCloseTag = regexp.MustCompile(`(?i)</think>`)
+	thinkOpenTag         = regexp.MustCompile(`(?i)<think>`)
+	thinkCloseTag        = regexp.MustCompile(`(?i)</think>`)
+	orphanThinkCloseLine = regexp.MustCompile(`(?im)^[ \t]*</think>[ \t]*(\r?\n|$)`)
 )
 
 // withoutThinking returns the pieces of the text that sit outside the think
@@ -36,6 +37,15 @@ var (
 func withoutThinking(text string) ([]string, bool) {
 	kept := []string{}
 	at := 0
+	// A chat template that prefills an opening think tag in the prompt leaves
+	// the reply starting mid-thought and ending with a closing tag on its own
+	// line. An inline mention in prose stays ordinary text.
+	if firstClose := orphanThinkCloseLine.FindStringIndex(text); firstClose != nil {
+		firstOpen := thinkOpenTag.FindStringIndex(text)
+		if firstOpen == nil || firstClose[0] < firstOpen[0] {
+			at = firstClose[1]
+		}
+	}
 	for at < len(text) {
 		opening := thinkOpenTag.FindStringIndex(text[at:])
 		if opening == nil {

@@ -24,8 +24,16 @@ const doneMarker = "[DONE]"
 // It counts progress rather than reading the clock, so that the wait is measured
 // on the harness clock and no test ever waits on the real one.
 type stallWatch struct {
-	progress atomic.Uint64
-	stalled  atomic.Bool
+	progress       atomic.Uint64
+	opened         atomic.Bool
+	stalled        atomic.Bool
+	prefillWindows int
+}
+
+// markOpened tells the watch that the server returned response headers and is
+// now streaming, so later pauses use the shorter stream stall timeout.
+func (watch *stallWatch) markOpened() {
+	watch.opened.Store(true)
 }
 
 // saw records that some bytes arrived, which is what keeps the watch quiet.
@@ -33,15 +41,27 @@ func (watch *stallWatch) saw() {
 	watch.progress.Add(1)
 }
 
-// watchFor sleeps in stall-length steps and cancels the call the first time a
-// whole step passes with no bytes at all.
+// watchFor sleeps in stallTimeout steps and cancels the call once the stream
+// has made no progress for its allowed quiet windows: prefillWindows while
+// waiting for response headers during a long or vision prefill, and one window
+// once the stream has opened.
 func (watch *stallWatch) watchFor(ctx context.Context, clock contract.Clock, giveUp context.CancelFunc) {
+	quiet := 0
 	for {
 		seen := watch.progress.Load()
 		if err := clock.Sleep(ctx, stallTimeout); err != nil {
 			return
 		}
-		if watch.progress.Load() == seen {
+		if watch.progress.Load() != seen {
+			quiet = 0
+			continue
+		}
+		quiet++
+		limit := max(watch.prefillWindows, 1)
+		if watch.opened.Load() {
+			limit = 1
+		}
+		if quiet >= limit {
 			watch.stalled.Store(true)
 			giveUp()
 			return

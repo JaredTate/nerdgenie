@@ -25,7 +25,7 @@ func openStreamedCall(ctx context.Context, options Options, modelName, address s
 	header http.Header, body []byte) (*openStream, error) {
 	ctx, releaseDeadline := withCallDeadline(ctx)
 	callCtx, giveUp := context.WithCancel(ctx)
-	watch := &stallWatch{}
+	watch := &stallWatch{prefillWindows: prefillWindowsFor(body)}
 	watching := make(chan struct{})
 	go func() {
 		defer close(watching)
@@ -63,6 +63,7 @@ func openStreamedCall(ctx context.Context, options Options, modelName, address s
 		stop()
 		return nil, failureFromStatus(modelName, answer, refusal, options.Clock.Now())
 	}
+	watch.markOpened()
 	return &openStream{
 		reader: watchingReader{inner: answer.Body, watch: watch},
 		watch:  watch,
@@ -83,6 +84,17 @@ func withCallDeadline(ctx context.Context) (context.Context, context.CancelFunc)
 		return context.WithTimeout(ctx, limit)
 	}
 	return context.WithCancel(ctx)
+}
+
+// prefillWindowsFor chooses how many stall windows a call may wait for its
+// first response headers. Large prompts and image requests need extra prefill
+// time on a local card, while small requests still fail quickly when a server
+// hangs.
+func prefillWindowsFor(body []byte) int {
+	if len(body) > largePrefillBytes || bytes.Contains(body, []byte("image_url")) || bytes.Contains(body, []byte(`"type":"image"`)) {
+		return prefillStallWindows
+	}
+	return 1
 }
 
 // readRefusal reads as much of a refusal's body as is worth printing.

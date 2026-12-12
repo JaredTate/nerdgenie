@@ -30,6 +30,8 @@ func FuzzFind(f *testing.F) {
 	f.Add("</think>", "read", 0)
 	f.Add("<think><think></think>", "read", 0)
 	f.Add("<think>"+`<tool_call>{"name": "read", "arguments": {}}</tool_call>`+"</think>", "read", 0)
+	f.Add("thought before orphan</think><tool_call><function=read><parameter=path>a.go</parameter></function></tool_call>", "read", 0)
+	f.Add(`<tool_call>{"name": "read", "parameters": {"path": "a.go"}}</tool_call>`, "read", 0)
 	f.Add(strings.Repeat("<think>", 64), "read", 0)
 	f.Add(`{"name": "read", "arguments": {"a": "\"}`, "read", 0)
 	f.Add("<tool_call>{\"name\": \"read\"}", strings.Repeat("r", 4096), 0)

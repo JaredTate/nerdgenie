@@ -37,6 +37,8 @@ type candidate struct {
 var (
 	toolCallOpenTag  = regexp.MustCompile("(?i)" + regexp.QuoteMeta(contract.ToolCallOpenTag))
 	toolCallCloseTag = regexp.MustCompile("(?i)" + regexp.QuoteMeta(contract.ToolCallCloseTag))
+	xmlFunctionBlock = regexp.MustCompile(`(?is)<function=([A-Za-z_][A-Za-z0-9_.-]{0,119})>(.*?)</function>`)
+	xmlParameterTag  = regexp.MustCompile(`(?is)<parameter=([A-Za-z_][A-Za-z0-9_.-]{0,119})>(.*?)</parameter>`)
 	codeFence        = regexp.MustCompile("(?s)```[ \t]*([A-Za-z0-9_+-]*)[ \t]*\r?\n(.*?)```")
 	functionCallLine = regexp.MustCompile(`(?m)^[ \t]*([A-Za-z_][A-Za-z0-9_.-]{0,119})[ \t]*(\(|:)[ \t]*`)
 )
@@ -70,6 +72,9 @@ func scanTagBlocks(text string) []candidate {
 		body, end := tagBody(text, opening[1])
 		at = end
 		inside, readable := callsInJSON(stripFence(body))
+		if !readable {
+			inside, readable = callsInXML(body)
+		}
 		if !readable {
 			found = append(found, candidate{start: opening[0], end: end, unreadable: true})
 			continue
@@ -210,14 +215,45 @@ func callsInJSON(body string) ([]candidate, bool) {
 	return []candidate{one}, true
 }
 
+// callsInXML reads Qwen-style tagged tool calls written as
+// <function=name><parameter=key>value</parameter></function> inside a tool_call block.
+func callsInXML(body string) ([]candidate, bool) {
+	matches := xmlFunctionBlock.FindAllStringSubmatch(body, maxCallsInOneReply+1)
+	if len(matches) == 0 {
+		return nil, false
+	}
+	found := make([]candidate, 0, len(matches))
+	for _, match := range matches {
+		name := strings.TrimSpace(match[1])
+		if name == "" {
+			return nil, false
+		}
+		fields := map[string]any{}
+		for _, pair := range xmlParameterTag.FindAllStringSubmatch(match[2], 128) {
+			key := strings.TrimSpace(pair[1])
+			rawValue := strings.TrimPrefix(pair[2], "\n")
+			rawValue = strings.TrimSuffix(rawValue, "\n")
+			fields[key] = rawValue
+		}
+		encoded, err := json.Marshal(fields)
+		if err != nil {
+			return nil, false
+		}
+		found = append(found, candidate{name: name, arguments: encoded})
+	}
+	return found, len(found) > 0
+}
+
 // writtenCall is the JSON a model writes for one tool call: a name, and its
-// arguments under either of the two words the two big providers use for them.
+// arguments under any of the common keys models use for them.
 type writtenCall struct {
 	// Name is the tool the model asked for.
 	Name string `json:"name"`
 	// Arguments is what the two text-shaped forms and the OpenAI interface call
 	// the arguments.
 	Arguments json.RawMessage `json:"arguments"`
+	// Parameters is the synonym several open models emit for arguments.
+	Parameters json.RawMessage `json:"parameters"`
 	// Input is what the Anthropic interface calls them.
 	Input json.RawMessage `json:"input"`
 }
@@ -237,6 +273,9 @@ func candidateFromObject(raw []byte) (candidate, bool) {
 		return candidate{}, false
 	}
 	arguments := written.Arguments
+	if len(bytes.TrimSpace(arguments)) == 0 {
+		arguments = written.Parameters
+	}
 	if len(bytes.TrimSpace(arguments)) == 0 {
 		arguments = written.Input
 	}

@@ -64,8 +64,11 @@ type openAIChunk struct {
 			Content string `json:"content"`
 			// ReasoningContent is the model's thinking, which llama-server
 			// streams under this name and the harness never shows.
-			ReasoningContent string            `json:"reasoning_content"`
-			ToolCalls        []openAIDeltaCall `json:"tool_calls"`
+			ReasoningContent string `json:"reasoning_content"`
+			// Reasoning is the alternate field name some OpenAI-compatible
+			// servers emit for thinking text.
+			Reasoning string            `json:"reasoning"`
+			ToolCalls []openAIDeltaCall `json:"tool_calls"`
 		} `json:"delta"`
 		FinishReason string `json:"finish_reason"`
 	} `json:"choices"`
@@ -137,18 +140,16 @@ func (building *openAIReply) take(chunk openAIChunk) (bool, error) {
 		return true, fmt.Errorf("the model %q stopped with an error: %s", building.modelName, chunk.Error.Message)
 	}
 	if chunk.Usage != nil {
-		building.usage = contract.Usage{
-			InputTokens:       chunk.Usage.PromptTokens,
-			CachedInputTokens: chunk.Usage.PromptTokensDetails.CachedTokens,
-			OutputTokens:      chunk.Usage.CompletionTokens,
-		}
-		if chunk.Timings != nil && chunk.Timings.CacheN+chunk.Timings.PromptN > 0 {
+		building.usage.InputTokens = chunk.Usage.PromptTokens
+		building.usage.CachedInputTokens = chunk.Usage.PromptTokensDetails.CachedTokens
+		building.usage.OutputTokens = chunk.Usage.CompletionTokens
+	}
+	if chunk.Timings != nil {
+		if chunk.Timings.CacheN+chunk.Timings.PromptN > 0 {
 			building.usage.CachedInputTokens = chunk.Timings.CacheN
 		}
-		if chunk.Timings != nil {
-			building.usage.PromptTokensPerSecond = chunk.Timings.PromptPerSecond
-			building.usage.OutputTokensPerSecond = chunk.Timings.PredictedPerSecond
-		}
+		building.usage.PromptTokensPerSecond = chunk.Timings.PromptPerSecond
+		building.usage.OutputTokensPerSecond = chunk.Timings.PredictedPerSecond
 	}
 	for _, choice := range chunk.Choices {
 		if choice.FinishReason != "" {
@@ -158,7 +159,7 @@ func (building *openAIReply) take(chunk openAIChunk) (bool, error) {
 		if kept := addText(&building.text, choice.Delta.Content); kept != "" && building.onDelta != nil {
 			building.onDelta(kept)
 		}
-		building.unseen(len(choice.Delta.ReasoningContent))
+		building.unseen(len(choice.Delta.ReasoningContent) + len(choice.Delta.Reasoning))
 		if err := building.addCalls(choice.Delta.ToolCalls); err != nil {
 			return true, err
 		}
@@ -186,8 +187,8 @@ func (building *openAIReply) addCalls(pieces []openAIDeltaCall) error {
 		if block.id == "" {
 			block.id = piece.ID
 		}
-		if block.name == "" {
-			block.name = piece.Function.Name
+		if piece.Function.Name != "" {
+			block.name += piece.Function.Name
 		}
 		if block.arguments.Len()+len(piece.Function.Arguments) > maxToolCallJSONBytes {
 			return fmt.Errorf("the model %q sent more than %d bytes of arguments for one tool call, so the call was given up on",

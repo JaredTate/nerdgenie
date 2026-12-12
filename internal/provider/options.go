@@ -12,8 +12,14 @@ import (
 // bound everything: every wait has a timeout, every buffer a cap, and every
 // loop a limit, so that a provider that goes wrong stops rather than growing.
 const (
-	// stallTimeout is how long a stream may send nothing before the call is
-	// given up on and tried again.
+	// largePrefillBytes is the request body size past which prefill gets
+	// prefillStallWindows windows before response headers arrive.
+	largePrefillBytes = 16 * 1024
+	// prefillStallWindows is how many stallTimeout windows a model may spend
+	// prefilling a long or vision prompt before response headers arrive.
+	prefillStallWindows = 5
+	// stallTimeout is how long an open stream may send nothing before the call
+	// is given up on and tried again.
 	stallTimeout = 60 * time.Second
 	// maxEventLineBytes caps one line of a streamed answer.
 	maxEventLineBytes = 1 << 20

@@ -22,6 +22,7 @@ import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium, type Browser, type BrowserContext } from "playwright-core";
 import { chromeDied } from "./errors.js";
+import { linuxGpuFlags } from "./gpu.js";
 import { CHROME_READY_LIMIT_MS, CHROME_STDERR_TAIL_BYTES, CHROME_STOP_LIMIT_MS } from "./limits.js";
 import type { Logger } from "./log.js";
 import { wait } from "./pacing.js";
@@ -66,10 +67,14 @@ export interface LaunchOptions {
  * uses the machine's own network settings, which is what "the user's own
  * connection" means in the design.
  */
-export function launchArguments(profile: string, headless = false): string[] {
+export function launchArguments(
+  profile: string,
+  headless = false,
+  gpuFlags: readonly string[] = [],
+): string[] {
   return [
     // No window at all, and no graphics card to draw one with. Tests only.
-    ...(headless ? ["--headless=new", "--disable-gpu"] : []),
+    ...(headless ? ["--headless=new", "--disable-gpu"] : gpuFlags),
     // Its own profile folder, never the user's daily one.
     `--user-data-dir=${profile}`,
     // Let the operating system pick a free port and tell us which one.
@@ -182,7 +187,9 @@ export async function launchChrome(options: LaunchOptions): Promise<RunningChrom
   await rm(join(options.profile, "DevToolsActivePort"), { force: true });
 
   const binary = options.chromePath ?? "google-chrome";
-  const child = spawn(binary, launchArguments(options.profile, options.headless ?? false), {
+  const headless = options.headless ?? false;
+  const gpuFlags = headless ? [] : await linuxGpuFlags(options.log);
+  const child = spawn(binary, launchArguments(options.profile, headless, gpuFlags), {
     stdio: ["ignore", "ignore", "pipe"],
   });
   const keep = { tail: "" };

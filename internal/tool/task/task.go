@@ -126,7 +126,7 @@ func (tool *Tool) Spec() contract.ToolSpec {
 			{Name: "reason", Type: "string", Description: "Why the choice was made."},
 			{Name: "cause", Type: "string", Description: "Why the thing went wrong."},
 			{Name: "line", Type: "integer", Description: "Which done line to pin a result to, counting from one."},
-			{Name: "step", Type: "integer", Description: "With step_done, which plan step is finished, counting from one. Mark each step the moment it is done."},
+			{Name: "step", Type: "integer", Description: "With step_done, which plan step is finished, counting from one. Always pass result too (such as r7); do not call step_done again for a step already marked on your first line or on a tool call."},
 			{Name: "result", Type: "string", Description: "The result to pin, or the result that proves the step, such as r7."},
 		},
 		Classes: []contract.PermissionClass{contract.ClassWrite},

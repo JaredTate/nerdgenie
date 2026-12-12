@@ -197,3 +197,24 @@ func TestAContainsExpectationReadsTheResultText(t *testing.T) {
 		t.Errorf("the missing text was not read as a miss:\n%s", texts)
 	}
 }
+
+func TestAContainsAndExpectationChecksEveryPart(t *testing.T) {
+	shell := scriptedTool(contract.ToolShell,
+		"finished with exit code 0\n200 text/html\nFlight Simulator\n",
+		"finished with exit code 0\n200 text/html\n")
+	built := newHarness(t, []testkit.Step{
+		callStep("Checking page.", callFor("c1", contract.ToolShell, `{"command":"curl -i /","expect":"contains 200 and Flight Simulator"}`)),
+		callStep("Checking again.", callFor("c2", contract.ToolShell, `{"command":"curl -i /other","expect":"contains 200 and Flight Simulator"}`)),
+		answerStep("Checked. What changed: nothing. What I checked: page. What is left: nothing."),
+	}, shell)
+
+	built.ask(t, "check page")
+
+	texts := wholeRequestText(built.model.Requests()[2])
+	if !strings.Contains(texts, "finished with exit code 0 (as expected)") {
+		t.Errorf("contains X and Y did not match when both X and Y were present:\n%s", texts)
+	}
+	if !strings.Contains(texts, "not as expected: expected contains 200 and Flight Simulator, got a result without it") {
+		t.Errorf("contains X and Y did not fail when Y was missing:\n%s", texts)
+	}
+}

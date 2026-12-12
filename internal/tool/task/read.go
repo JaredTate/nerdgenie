@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strings"
 	"unicode"
+
+	"github.com/JaredTate/nerdgenie/internal/contract"
 )
 
 // readInput reads the model's arguments and refuses anything this tool could not
@@ -178,6 +180,17 @@ func fillIn(asked *input) {
 	if asked.Operation == OperationWhy && strings.TrimSpace(asked.Why) == "" {
 		asked.Why = asked.Text
 	}
+	if asked.Operation == OperationDoneWhen && len(asked.DoneWhen) == 0 && strings.TrimSpace(asked.Text) != "" {
+		for _, line := range linesFromText(asked.Text) {
+			asked.DoneWhen = append(asked.DoneWhen, contract.DoneLine{Text: line})
+		}
+	}
+	if asked.Operation == OperationStopWhen && len(asked.StopWhen) == 0 && strings.TrimSpace(asked.Text) != "" {
+		asked.StopWhen = linesFromText(asked.Text)
+	}
+	if asked.Operation == OperationPlan && len(asked.Plan) == 0 && strings.TrimSpace(asked.Text) != "" {
+		asked.Plan = linesFromText(asked.Text)
+	}
 	if asked.Operation == OperationDecision && asked.Decision == nil {
 		asked.Decision = &writtenPair{Text: asked.Text}
 	}
@@ -190,6 +203,36 @@ func fillIn(asked *input) {
 	if asked.Failure != nil {
 		asked.Failure.Cause = eitherName(asked.Failure.Cause, asked.Cause)
 	}
+}
+
+// linesFromText turns a string carrying a JSON string array or newline-separated
+// lines into clean non-empty lines, so done_when, stop_when, and plan written
+// under "text" work on the first try.
+func linesFromText(text string) []string {
+	trimmed := strings.TrimSpace(text)
+	if trimmed == "" {
+		return nil
+	}
+	if strings.HasPrefix(trimmed, "[") {
+		var list []string
+		if err := json.Unmarshal([]byte(trimmed), &list); err == nil {
+			out := make([]string, 0, len(list))
+			for _, item := range list {
+				if clean := strings.TrimSpace(item); clean != "" {
+					out = append(out, clean)
+				}
+			}
+			return out
+		}
+	}
+	raw := strings.Split(trimmed, "\n")
+	out := make([]string, 0, len(raw))
+	for _, line := range raw {
+		if clean := strings.TrimSpace(line); clean != "" {
+			out = append(out, clean)
+		}
+	}
+	return out
 }
 
 // check holds the rules one call must satisfy before the record ever sees it.

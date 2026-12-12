@@ -192,3 +192,35 @@ func TestTheShapesTheTaskToolRefusesAreNamed(t *testing.T) {
 		}
 	}
 }
+
+// TestListOperationsAcceptTextAndJSONStringLists proves done_when, stop_when,
+// and plan accept lines written under "text" (either newline-separated or as a
+// JSON array string) instead of refusing the call and wasting a round.
+func TestListOperationsAcceptTextAndJSONStringLists(t *testing.T) {
+	tool, keeper := newTool(t)
+
+	if _, err := run(t, tool, map[string]any{
+		"operation": "done_when",
+		"text":      `["Every test passes.", "The board renders cleanly."]`,
+	}); err != nil {
+		t.Fatalf("done_when under text JSON array was refused: %v", err)
+	}
+	if _, err := run(t, tool, map[string]any{
+		"operation": "stop_when",
+		"text":      "Login page appears.\nConsole shows an unfixable error.",
+	}); err != nil {
+		t.Fatalf("stop_when under multiline text was refused: %v", err)
+	}
+	if _, err := run(t, tool, map[string]any{
+		"operation": "plan",
+		"text":      "Write failing tests.\nImplement the module.",
+	}); err != nil {
+		t.Fatalf("plan under multiline text was refused: %v", err)
+	}
+
+	held := keeper.Record()
+	if len(held.Goal.DoneWhen) != 2 || len(held.Rules.StopWhen) != 2 || len(held.Work.Plan) != 2 {
+		t.Errorf("record got %d done, %d stop, %d plan lines; want 2 each",
+			len(held.Goal.DoneWhen), len(held.Rules.StopWhen), len(held.Work.Plan))
+	}
+}

@@ -160,10 +160,14 @@ docs/TRIAL.md
 docs/TUI_DESIGN.md
 docs/WORK_PLAN.md
 docs/audit_report.md
+docs/bench/ex1-ttt-1440.png
+docs/bench/ex1-ttt-390.png
 docs/bench/hermes-1.png
 docs/bench/nerdgenie-1.png
+docs/bench/nerdgenie-qwen4-atomic-q8.png
 docs/bench/nerdgenie-qwen4-followup.png
 docs/bench/nerdgenie-qwen4-sc117.png
+docs/bench/nerdgenie-tui-live.png
 docs/bench/opencode-1.png
 docs/bench/opencode-2.png
 docs/briefs/wave-0/0.1-ready-to-build.md

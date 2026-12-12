@@ -35,7 +35,7 @@ func underTheProjectFolder(folder string, tool string, path string) string {
 	if filepath.IsAbs(path) || strings.HasPrefix(path, "~") {
 		return path
 	}
-	if tool == contract.ToolRead && (aResultLabel.MatchString(path) || strings.HasPrefix(path, "ask ")) {
+	if tool == contract.ToolRead && (aResultLabel.MatchString(path) || path == "ask" || strings.HasPrefix(path, "ask ")) {
 		return path
 	}
 	return filepath.Join(folder, path)

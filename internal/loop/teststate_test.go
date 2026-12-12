@@ -194,3 +194,14 @@ func TestInTheProjectFolderFallsBackToChangedFilesBeforeFolderIsLearned(t *testi
 		t.Errorf("inTheProjectFolder = %q, want %q", got, want)
 	}
 }
+
+// TestUnderTheProjectFolderLeavesBareAskAlone proves "read ask" (with no
+// heading) is never rewritten into a file path under the project folder.
+func TestUnderTheProjectFolderLeavesBareAskAlone(t *testing.T) {
+	if got := underTheProjectFolder("/tmp/Desktop/Tic Tac Toe", "read", "ask"); got != "ask" {
+		t.Errorf("underTheProjectFolder rewrote bare ask to %q, want ask", got)
+	}
+	if got := underTheProjectFolder("/tmp/Desktop/Tic Tac Toe", "read", "ask Engineering"); got != "ask Engineering" {
+		t.Errorf("underTheProjectFolder rewrote ask heading to %q, want ask Engineering", got)
+	}
+}

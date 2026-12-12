@@ -65,7 +65,7 @@ func judge(expectation string, text string) (string, bool) {
 	lower := strings.ToLower(expectation)
 	switch {
 	case strings.HasPrefix(lower, "contains "):
-		if strings.Contains(text, strings.TrimSpace(expectation[len("contains "):])) {
+		if containsExpected(text, strings.TrimSpace(expectation[len("contains "):])) {
 			return "", true
 		}
 		return "a result without it", true
@@ -79,6 +79,33 @@ func judge(expectation string, text string) (string, bool) {
 		return "", false
 	}
 	return judgeTheTests(wanted, text), true
+}
+
+// containsExpected checks whether text contains needle, or when needle joins
+// multiple required phrases with " and ", whether every phrase appears in text.
+func containsExpected(text string, needle string) bool {
+	if needle == "" {
+		return false
+	}
+	if strings.Contains(text, needle) {
+		return true
+	}
+	if !strings.Contains(needle, " and ") {
+		return false
+	}
+	parts := strings.Split(needle, " and ")
+	matched := 0
+	for _, part := range parts {
+		clean := strings.TrimSpace(part)
+		if clean == "" {
+			continue
+		}
+		if !strings.Contains(text, clean) {
+			return false
+		}
+		matched++
+	}
+	return matched > 0
 }
 
 // judgeParsing reads the syntax check's line on a write or an edit. A file no

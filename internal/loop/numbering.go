@@ -35,10 +35,31 @@ func (theLoop *Loop) nextTaskNumber(ctx context.Context) (string, error) {
 	return strconv.Itoa(theLoop.highest), nil
 }
 
+// recentByKindStore is the optional bounded newest-first read that the SQLite
+// log implements so mature homes with more than 10,000 events of one kind never
+// hit ByKind's read cap.
+type recentByKindStore interface {
+	// LatestByKind returns up to limit of the newest events of kind in order.
+	LatestByKind(ctx context.Context, kind contract.EventKind, limit int) ([]contract.Event, error)
+}
+
+// latestKindScanCap is how many newest events of one kind task numbering and
+// recent work read when the store supports LatestByKind.
+const latestKindScanCap = 2000
+
+// latestEventsOfKind reads the newest events of one kind when the store
+// supports LatestByKind, falling back to ByKind on simpler test stores.
+func latestEventsOfKind(ctx context.Context, store contract.Store, kind contract.EventKind) ([]contract.Event, error) {
+	if reader, ok := store.(recentByKindStore); ok {
+		return reader.LatestByKind(ctx, kind, latestKindScanCap)
+	}
+	return store.ByKind(ctx, kind)
+}
+
 // highestTaskNumberAmong is the highest task number any event of one kind in the
 // log was written under, and zero when there is none.
 func (theLoop *Loop) highestTaskNumberAmong(ctx context.Context, kind contract.EventKind) (int, error) {
-	saved, err := theLoop.options.Store.ByKind(ctx, kind)
+	saved, err := latestEventsOfKind(ctx, theLoop.options.Store, kind)
 	if err != nil {
 		return 0, fmt.Errorf("cannot read the %s events of the log to number the next task: %w", kind, err)
 	}

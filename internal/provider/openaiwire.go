@@ -104,4 +104,8 @@ type openAIBody struct {
 	// ChatTemplateKwargs says whether the model thinks, and is sent only to a
 	// local server that was found to understand it.
 	ChatTemplateKwargs map[string]any `json:"chat_template_kwargs,omitempty"`
+	// ReasoningBudgetTokens bounds how many tokens a local llama-server spends
+	// inside thinking before closing its thought block, so one call cannot burn
+	// its entire output cap on thinking and return no tool call or reply.
+	ReasoningBudgetTokens int `json:"reasoning_budget_tokens,omitempty"`
 }

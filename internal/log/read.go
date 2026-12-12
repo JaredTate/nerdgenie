@@ -49,6 +49,38 @@ func (eventLog *Log) ByKind(ctx context.Context, kind contract.EventKind) ([]con
 	return eventLog.events(ctx, "WHERE kind = ?", eventsPerReadCap, string(kind))
 }
 
+// LatestByKind returns up to limit of the newest events of one kind, in
+// ascending sequence order, without erroring when the log holds more than one
+// read's cap in total. Callers like task numbering and recent work use this so
+// a mature log never hits the read cap.
+func (eventLog *Log) LatestByKind(ctx context.Context, kind contract.EventKind, limit int) ([]contract.Event, error) {
+	if !contract.KnownEventKind(kind) {
+		return nil, fmt.Errorf("cannot read the events of the kind %q, so use one of the kinds listed in internal/contract", kind)
+	}
+	bounded := boundedLimit(limit)
+	query := selectColumns + " WHERE kind = ? ORDER BY sequence DESC LIMIT ?"
+	rows, err := eventLog.reader.QueryContext(ctx, query, string(kind), bounded)
+	if err != nil {
+		return nil, fmt.Errorf("cannot read the log at %s: %w", eventLog.path, err)
+	}
+	defer rows.Close()
+	found := []contract.Event{}
+	for rows.Next() {
+		event, err := scanEvent(rows)
+		if err != nil {
+			return nil, fmt.Errorf("cannot read a row of the log at %s: %w", eventLog.path, err)
+		}
+		found = append(found, event)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("cannot finish reading the log at %s: %w", eventLog.path, err)
+	}
+	for left, right := 0, len(found)-1; left < right; left, right = left+1, right-1 {
+		found[left], found[right] = found[right], found[left]
+	}
+	return found, nil
+}
+
 // ByRange returns every event in a span of sequence numbers, from the first up
 // to and including the last, in order. It is how a caller walks a log longer than
 // one read can hold: when a read comes back cut short, the error names the last

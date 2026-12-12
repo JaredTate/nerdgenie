@@ -141,3 +141,25 @@ func TestShortNamesDeduplicatesRelativeAndFullPaths(t *testing.T) {
 		t.Errorf("shortNames returned %q, want %q", got, want)
 	}
 }
+
+// TestBrowserScreenshotAndBatchStepDoNotOverwritePageTitle proves a screenshot
+// path or batch step summary never wipes out the real page title in situation.
+func TestBrowserScreenshotAndBatchStepDoNotOverwritePageTitle(t *testing.T) {
+	running := &run{}
+	running.noteTheBrowserResult("Tic Tac Toe\nhttp://127.0.0.1:8097\n---")
+	if running.browserFact != "browser: Tic Tac Toe" {
+		t.Fatalf("initial browserFact = %q, want browser: Tic Tac Toe", running.browserFact)
+	}
+	running.noteTheBrowserResult("the picture is saved at /home/jared/run/screenshots/screenshot-1.png")
+	if running.browserFact != "browser: Tic Tac Toe" {
+		t.Errorf("screenshot overwrote browserFact to %q", running.browserFact)
+	}
+	running.noteTheBrowserResult("step 1 of 5\nwhat was expected happened")
+	if running.browserFact != "browser: Tic Tac Toe" {
+		t.Errorf("batch step overwrote browserFact to %q", running.browserFact)
+	}
+	running.noteTheBrowserResult("Flight Simulator\nhttp://127.0.0.1:8092\n---")
+	if running.browserFact != "browser: Flight Simulator" {
+		t.Errorf("new page did not update browserFact, got %q", running.browserFact)
+	}
+}

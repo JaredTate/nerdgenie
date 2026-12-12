@@ -127,8 +127,34 @@ func (model *openAIModel) buildBody(request contract.Request) (openAIBody, error
 	}
 	if model.takesTheThinkingHint {
 		body.ChatTemplateKwargs = map[string]any{"enable_thinking": asksForThinking(level)}
+		if asksForThinking(level) {
+			body.ReasoningBudgetTokens = localReasoningBudget(level, outputTokens)
+		}
 	}
 	return body, nil
+}
+
+// localReasoningBudget picks a thinking-token cap for a local llama-server from
+// the configured think level, clamped to half of outputTokens so the model
+// always keeps room to write its tool calls or reply after thinking.
+func localReasoningBudget(level contract.Think, outputTokens int) int {
+	budget := 0
+	switch level {
+	case contract.ThinkLow:
+		budget = 1024
+	case contract.ThinkMedium:
+		budget = 2048
+	case contract.ThinkHigh:
+		budget = 4096
+	case contract.ThinkXHigh:
+		budget = 8192
+	default:
+		return 0
+	}
+	if outputTokens > 0 && budget > outputTokens/2 {
+		budget = max(outputTokens/2, 1)
+	}
+	return budget
 }
 
 // openAIMessages puts the joined system prompt at the top and then walks the

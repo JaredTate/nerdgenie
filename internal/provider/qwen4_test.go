@@ -2,6 +2,7 @@ package provider_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -121,5 +122,58 @@ func TestOpenAIPrefillLongerThanOneMinuteDoesNotStall(t *testing.T) {
 	}
 	if got.reply.Text != "ready" {
 		t.Errorf("got reply %q, want ready", got.reply.Text)
+	}
+}
+
+// TestLocalOpenAISendsReasoningBudgetForThinkLevels proves local llama-server
+// calls bound their thinking tokens per think level and never spend more than
+// half of max_completion_tokens on thinking, while leaving cloud APIs untouched.
+func TestLocalOpenAISendsReasoningBudgetForThinkLevels(t *testing.T) {
+	cases := []struct {
+		name        string
+		level       contract.Think
+		outputCap   int
+		wantBudget  int
+		wantPresent bool
+	}{
+		{"low", contract.ThinkLow, 16384, 1024, true},
+		{"medium", contract.ThinkMedium, 16384, 2048, true},
+		{"high", contract.ThinkHigh, 16384, 4096, true},
+		{"xhigh", contract.ThinkXHigh, 16384, 8192, true},
+		{"clamped to half output cap", contract.ThinkHigh, 4096, 2048, true},
+		{"max unrestricted", contract.ThinkMax, 16384, 0, false},
+		{"off disabled", contract.ThinkOff, 16384, 0, false},
+	}
+	for _, check := range cases {
+		t.Run(check.name, func(t *testing.T) {
+			var captured map[string]any
+			server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, incoming *http.Request) {
+				_ = json.NewDecoder(incoming.Body).Decode(&captured)
+				writer.Header().Set("Content-Type", "text/event-stream")
+				fmt.Fprint(writer, "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+			}))
+			defer server.Close()
+
+			options, _ := testOptions(t, newTestClock())
+			model, err := provider.New(contract.ModelAlias{
+				Name: contract.LocalModelAlias, Provider: contract.ProviderOpenAI,
+				BaseAddress: server.URL + "/v1", ModelName: "qwen4-35b-a3b", ContextLength: 131072, Think: check.level,
+			}, options)
+			if err != nil {
+				t.Fatalf("creating provider failed: %v", err)
+			}
+			request := requestWithEverything()
+			request.MaxOutputTokens = check.outputCap
+			if _, err := model.Send(t.Context(), request, nil); err != nil {
+				t.Fatalf("Send failed: %v", err)
+			}
+			raw, present := captured["reasoning_budget_tokens"]
+			if present != check.wantPresent {
+				t.Fatalf("reasoning_budget_tokens present=%v (%v), want %v", present, raw, check.wantPresent)
+			}
+			if check.wantPresent && int(raw.(float64)) != check.wantBudget {
+				t.Errorf("reasoning_budget_tokens = %v, want %d", raw, check.wantBudget)
+			}
+		})
 	}
 }

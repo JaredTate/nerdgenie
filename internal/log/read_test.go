@@ -135,6 +135,29 @@ func TestByKindRefusesAKindTheLogDoesNotKnow(t *testing.T) {
 	}
 }
 
+func TestLatestByKindReturnsNewestEventsInOrder(t *testing.T) {
+	eventLog := newTestLog(t)
+	sequences := writeEvents(t, eventLog, []contract.Event{
+		{TaskID: "1", Kind: contract.EventCheckpoint},
+		{TaskID: "2", Kind: contract.EventMessage},
+		{TaskID: "3", Kind: contract.EventCheckpoint},
+		{TaskID: "4", Kind: contract.EventCheckpoint},
+		{TaskID: "5", Kind: contract.EventCheckpoint},
+	})
+
+	found, err := eventLog.LatestByKind(context.Background(), contract.EventCheckpoint, 2)
+	if err != nil {
+		t.Fatalf("LatestByKind failed: %v", err)
+	}
+	wanted := []int64{sequences[3], sequences[4]}
+	if !sameNumbers(sequencesOf(found), wanted) {
+		t.Errorf("LatestByKind returned sequences %v, want %v", sequencesOf(found), wanted)
+	}
+	if _, err := eventLog.LatestByKind(context.Background(), contract.EventKind("bogus"), 2); err == nil {
+		t.Error("LatestByKind accepted an unknown event kind")
+	}
+}
+
 func TestByRangeReturnsTheEventsInTheSpan(t *testing.T) {
 	eventLog := newTestLog(t)
 	sequences := writeEvents(t, eventLog, threeTasks)

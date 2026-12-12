@@ -84,12 +84,23 @@ func (running *run) noteTheBrowserResult(text string) {
 		// The page is still hung, and the loop is still the thing to fix.
 	default:
 		if title := pageTitleIn(text); title != "" {
-			running.browserFact = "browser: " + title
+			if address != "" || running.browserFact == "" || !isNonPageBrowserLine(title) {
+				running.browserFact = "browser: " + title
+			}
 		}
 	}
 	if address != "" {
 		running.pageAddress = address
 	}
+}
+
+// isNonPageBrowserLine names browser tool status lines (like saved screenshot
+// paths or batch step counters) that carry no page title and must not overwrite
+// the active page title in the situation.
+func isNonPageBrowserLine(line string) bool {
+	lower := strings.ToLower(strings.TrimSpace(line))
+	return strings.HasPrefix(lower, "the picture is saved at ") ||
+		strings.HasPrefix(lower, "step ")
 }
 
 // takeTheBrowserFactBackFromTheLog gives a picked-up task the page it was on

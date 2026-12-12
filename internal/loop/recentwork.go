@@ -25,7 +25,7 @@ import (
 // newest finished task it also carries full file paths, recorded decisions,
 // and the final reply excerpt so a follow-up starts with full continuity.
 func recentFinishedWork(ctx context.Context, store contract.Store, exclude string) ([]workingcontext.RecentTask, error) {
-	saved, err := store.ByKind(ctx, contract.EventCheckpoint)
+	saved, err := latestEventsOfKind(ctx, store, contract.EventCheckpoint)
 	if err != nil {
 		return nil, fmt.Errorf("cannot read the checkpoints out of the log to gather the recent work: %w", err)
 	}
@@ -84,7 +84,7 @@ func recentFinishedWork(ctx context.Context, store contract.Store, exclude strin
 // calling any tool (and therefore wrote no checkpoint), pairing each task's
 // logged user message and final reply.
 func recentPlainExchanges(ctx context.Context, store contract.Store, exclude string, recorded map[int]bool) map[int]workingcontext.RecentTask {
-	replies, err := store.ByKind(ctx, contract.EventReply)
+	replies, err := latestEventsOfKind(ctx, store, contract.EventReply)
 	if err != nil || len(replies) == 0 {
 		return nil
 	}
@@ -104,7 +104,7 @@ func recentPlainExchanges(ctx context.Context, store contract.Store, exclude str
 	if len(replyByTask) == 0 {
 		return nil
 	}
-	messages, err := store.ByKind(ctx, contract.EventMessage)
+	messages, err := latestEventsOfKind(ctx, store, contract.EventMessage)
 	if err != nil {
 		return nil
 	}

@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nerd Genie × Qwen4 — Audit, Harness Comparison &amp; Live Benchmark</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Source+Sans+3:ital,wght@0,400;0,600;1,400&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root{
+  --bg:#F7F8F6; --bg2:#EEF1ED; --card:#FFFFFF; --ink:#1D2320; --ink2:#4A5450; --line:#D6DBD6;
+  --accent:#0F6E6E; --accent-ink:#0A5252; --bad:#A64B2A; --good:#2E7D4F; --warn:#9A6700; --quote:#E4EFEE;
+  --display:"Bricolage Grotesque","Avenir Next",Helvetica,Arial,sans-serif;
+  --body:"Source Sans 3","Source Sans Pro",Helvetica,Arial,sans-serif;
+  --mono:"IBM Plex Mono",Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#141816; --bg2:#1C221F; --card:#181E1B; --ink:#E6E9E4; --ink2:#A7B0AA; --line:#2E3733;
+  --accent:#5CC5C0; --accent-ink:#8ADAD6; --bad:#E08A6B; --good:#7CC59A; --warn:#E3B341; --quote:#1B2A29;
+}}
+:root[data-theme="dark"]{
+  --bg:#141816; --bg2:#1C221F; --card:#181E1B; --ink:#E6E9E4; --ink2:#A7B0AA; --line:#2E3733;
+  --accent:#5CC5C0; --accent-ink:#8ADAD6; --bad:#E08A6B; --good:#7CC59A; --warn:#E3B341; --quote:#1B2A29;
+}
+html{color-scheme:light dark;scroll-behavior:smooth}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16.5px;line-height:1.55;margin:0}
+.page{max-width:1160px;margin:0 auto;padding:0 24px 96px}
+header.top{padding:42px 0 20px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+header.top h1{font-family:var(--display);font-weight:700;font-size:clamp(28px,4vw,42px);line-height:1.06;margin:0 0 8px;letter-spacing:-0.015em;border:0;padding:0}
+header.top p{margin:0;color:var(--ink2);max-width:68ch}
+.theme-btn{font-family:var(--mono);font-size:12.5px;padding:7px 12px;border:1px solid var(--line);background:var(--bg2);color:var(--ink);border-radius:6px;cursor:pointer}
+.theme-btn:hover{border-color:var(--accent)}
+nav.parts{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);display:flex;gap:6px 18px;flex-wrap:wrap;padding:10px 0;font-family:var(--mono);font-size:12.5px;z-index:10}
+nav.parts a{color:var(--accent-ink);text-decoration:none}
+nav.parts a:hover{text-decoration:underline}
+h2{font-family:var(--display);font-weight:700;font-size:26px;line-height:1.15;margin:52px 0 14px;padding-top:18px;border-top:3px solid var(--accent)}
+h3{font-family:var(--display);font-weight:500;font-size:16px;margin:26px 0 10px;color:var(--ink2);text-transform:uppercase;letter-spacing:.06em}
+p{margin:0 0 12px;max-width:74ch}
+code{font-family:var(--mono);font-size:.86em;background:var(--bg2);padding:1px 5px;border-radius:4px}
+.verdict{margin:22px 0 28px;padding:18px 22px;background:var(--quote);border-left:4px solid var(--accent);border-radius:6px}
+.verdict h3{margin:0 0 6px;color:var(--accent-ink)}
+.verdict p{margin:0;font-size:17.5px;max-width:none}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:14px;margin:20px 0 28px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px 18px}
+.kpi .val{font-family:var(--display);font-size:30px;font-weight:700;line-height:1.1;color:var(--accent-ink)}
+.kpi .lbl{font-size:13.5px;color:var(--ink2);margin-top:4px}
+.kpi .sub{font-family:var(--mono);font-size:11.5px;color:var(--good);margin-top:6px}
+.tablewrap{overflow-x:auto;margin:14px 0 26px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+table{width:100%;border-collapse:collapse;font-size:14.5px}
+th,td{padding:11px 14px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:var(--bg2);font-family:var(--mono);font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--ink2)}
+tr:last-child td{border-bottom:0}
+tr.highlight td{background:var(--quote);font-weight:600}
+.badge{display:inline-block;font-family:var(--mono);font-size:11.5px;padding:2px 8px;border-radius:999px;font-weight:500}
+.b-good{background:color-mix(in srgb,var(--good) 16%,transparent);color:var(--good)}
+.b-warn{background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--warn)}
+.b-bad{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad)}
+.b-acc{background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent-ink)}
+.shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px;margin:18px 0 28px}
+.shot{background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.shot img{display:block;width:100%;height:auto;border-bottom:1px solid var(--line)}
+.shot figcaption{padding:12px 16px;font-size:14px;color:var(--ink2)}
+.shot figcaption strong{color:var(--ink);display:block;margin-bottom:3px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;margin:16px 0 24px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:18px 20px}
+.card h4{font-family:var(--display);font-size:18px;margin:0 0 8px}
+.card ul{margin:0;padding-left:1.2em}
+.card li{margin:0 0 6px;font-size:15px}
+.flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin:18px 0}
+.step{background:var(--bg2);border:1px solid var(--line);border-radius:8px;padding:14px}
+.step .num{font-family:var(--mono);font-size:12px;color:var(--accent-ink);margin-bottom:4px}
+.step strong{display:block;margin-bottom:4px}
+footer{margin-top:56px;padding-top:18px;border-top:1px solid var(--line);font-family:var(--mono);font-size:12.5px;color:var(--ink2)}
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div>
+      <h1>Nerd Genie × Qwen4 Audit &amp; Live Benchmark</h1>
+      <p>December 12, 2026 &middot; Local RX 7900 XTX (`card1`) &middot; Commits <code>10743b0c</code> &amp; <code>6612827e</code> &middot; Full <code>make check</code> Green</p>
+    </div>
+    <button class="theme-btn" id="themeBtn" type="button">Toggle theme</button>
+  </header>
+
+  <nav class="parts">
+    <a href="#decision">1. Recommendation</a>
+    <a href="#benchmark">2. Live Benchmark</a>
+    <a href="#visual-qa">3. Visual QA</a>
+    <a href="#models">4. Models &amp; GPUs</a>
+    <a href="#harnesses">5. Harness Comparison</a>
+    <a href="#shipped">6. Fixes Shipped</a>
+    <a href="#roadmap">7. Phase 2 Roadmap</a>
+  </nav>
+
+  <section id="decision">
+    <div class="verdict">
+      <h3>One Recommendation: Hybrid Stack, Keep Building Nerd Genie</h3>
+      <p><strong>Keep Nerd Genie</strong> for multi-task builds, unattended jobs, and live Chrome QA. Use <strong>OpenCode <code>1.19.6</code></strong> for fast interactive Q&amp;A and quick edits. Run <strong><code>SC117 Qwen4-35B-A3B UD-IQ4_XS</code></strong> on <code>card1</code> today, and switch to <strong><code>AtomicChat Q8_0 + Repair LoRA</code></strong> when both GPUs and RAM are free.</p>
+    </div>
+
+    <div class="kpis">
+      <div class="kpi">
+        <div class="val">131 s</div>
+        <div class="lbl">Tic-Tac-Toe wall time</div>
+        <div class="sub">6.3&times; faster than Qwen 3.8 (830s)</div>
+      </div>
+      <div class="kpi">
+        <div class="val">16 / 16</div>
+        <div class="lbl">Independent judge score</div>
+        <div class="sub">6/6 logic &middot; 4/4 Chrome &middot; 6/6 quality</div>
+      </div>
+      <div class="kpi">
+        <div class="val">84.2%</div>
+        <div class="lbl">Task 1 KV cache hit rate</div>
+        <div class="sub">87.0% on follow-up Task 2</div>
+      </div>
+      <div class="kpi">
+        <div class="val">50 s</div>
+        <div class="lbl">Post-task follow-up edit</div>
+        <div class="sub">Read index.html in 1s (zero ls/find)</div>
+      </div>
+      <div class="kpi">
+        <div class="val">89&ndash;132</div>
+        <div class="lbl">Live decode tok/s</div>
+        <div class="sub">Up to 2,687 tok/s prefill on card1</div>
+      </div>
+      <div class="kpi">
+        <div class="val">100%</div>
+        <div class="lbl"><code>make check</code> gate</div>
+        <div class="sub">51 pkgs &ge;90% cov &middot; all fuzz green</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="benchmark">
+    <h2>2. Live Tater Benchmark: Qwen4 vs Qwen 3.8 vs Other Harnesses</h2>
+    <p>Every run used the exact canonical Tic-Tac-Toe prompt (<code>~/work/bench/canonical/task.txt</code>), an empty <code>git init</code> folder, a blank home, no cloud fallback, and the independent judge <code>scripts/bench/check-tater.mjs</code>.</p>
+
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Harness &amp; Model</th>
+            <th>Wall Time</th>
+            <th>Model Calls</th>
+            <th>Uncached Prompt Tokens</th>
+            <th>KV Cache Hit</th>
+            <th>Generated Tokens</th>
+            <th>Judge Score</th>
+            <th>Errors / Asks</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="highlight">
+            <td>Nerd Genie (<code>6612827e</code>) + Qwen4 SC117 UD-IQ4_XS</td>
+            <td>131 s (2.2 m)</td>
+            <td>18</td>
+            <td>29,737</td>
+            <td>84.2%</td>
+            <td>5,289</td>
+            <td><span class="badge b-good">16 / 16 (6/6 tests)</span></td>
+            <td>0 / 0</td>
+          </tr>
+          <tr class="highlight">
+            <td>Nerd Genie Follow-Up (Post-Task Continuity)</td>
+            <td>50 s (0.8 m)</td>
+            <td>10</td>
+            <td>11,775</td>
+            <td>87.0%</td>
+            <td>2,036</td>
+            <td><span class="badge b-good">16 / 16 (6/6 tests)</span></td>
+            <td>0 / 0</td>
+          </tr>
+          <tr>
+            <td>Nerd Genie (Baseline) + Qwen 3.8 27B</td>
+            <td>830 s (13.8 m)</td>
+            <td>62</td>
+            <td>239,040</td>
+            <td>~79%</td>
+            <td>9,568</td>
+            <td><span class="badge b-good">16 / 16 (6/6 tests)</span></td>
+            <td>0 / 0</td>
+          </tr>
+          <tr>
+            <td>OpenCode + Qwen 3.8 (Run 1)</td>
+            <td>1,800 s (capped)</td>
+            <td>517</td>
+            <td>128,090</td>
+            <td>&mdash;</td>
+            <td>42,655</td>
+            <td><span class="badge b-warn">15 / 16 (5/6 tests)</span></td>
+            <td>Spiralled</td>
+          </tr>
+          <tr>
+            <td>OpenCode + Qwen 3.8 (Run 2)</td>
+            <td>98 s (1.6 m)</td>
+            <td>29</td>
+            <td>9,726</td>
+            <td>&mdash;</td>
+            <td>4,982</td>
+            <td><span class="badge b-good">16 / 16 (6/6 tests)</span></td>
+            <td>High variance</td>
+          </tr>
+          <tr>
+            <td>Hermes Agent + Qwen 3.8</td>
+            <td>1,573 s (250-turn cap)</td>
+            <td>252</td>
+            <td>122,594</td>
+            <td>&mdash;</td>
+            <td>59,008</td>
+            <td><span class="badge b-bad">14 / 16 (4/6 tests)</span></td>
+            <td>Hit turn cap</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Post-Task Continuity Verified Live</h3>
+    <div class="flow">
+      <div class="step">
+        <div class="num">TASK 1 ENDS</div>
+        <strong>Handoff Recorded</strong>
+        Full paths (<code>game.js</code>, <code>index.html</code>, <code>tests/game.test.mjs</code>) and final reply logged under task 1.
+      </div>
+      <div class="step">
+        <div class="num">TASK 2 &middot; ROUND 1 (1s)</div>
+        <strong>Zero Exploration</strong>
+        Asked to change accent to <code>#10b981</code> without naming files. Nerd Genie read <code>index.html</code> immediately on Call 1 at 132 tok/s.
+      </div>
+      <div class="step">
+        <div class="num">TASK 2 &middot; ROUND 2&ndash;3</div>
+        <strong>Single Edit + Test</strong>
+        Edited <code>--accent: #10b981</code> in one call, ran <code>node --test tests/game.test.mjs</code> (6/6 pass).
+      </div>
+      <div class="step">
+        <div class="num">DONE IN 50s</div>
+        <strong>16 / 16 Re-Verified</strong>
+        Independent Chrome check passed all 16 checks with emerald theme active.
+      </div>
+    </div>
+  </section>
+
+  <section id="visual-qa">
+    <h2>3. Visual QA Screenshots (Chrome Judge Output)</h2>
+    <p>Both screenshots were rendered and clicked live in Chrome by <code>scripts/bench/check-tater.mjs</code> and inspected directly.</p>
+    <div class="shots">
+      <figure class="shot">
+        <img src="../bench/nerdgenie-qwen4-sc117.png" alt="Initial Tic-Tac-Toe game built by Nerd Genie on Qwen4 SC117">
+        <figcaption>
+          <strong>Task 1: Fresh Build (131s, 18 calls)</strong>
+          Clean 3&times;3 centered grid, crisp X/O marks, "X wins!" status line, coral accent button, 6/6 logic &amp; 4/4 live click tests passing.
+        </figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="../bench/nerdgenie-qwen4-followup.png" alt="Follow-up emerald green update built by Nerd Genie on Qwen4 SC117">
+        <figcaption>
+          <strong>Task 2: Post-Task Follow-Up (50s, 10 calls)</strong>
+          Instant recall of <code>index.html</code> from new handoff block; swapped <code>--accent</code> to emerald green (<code>#10b981</code>) and re-verified 6/6 tests.
+        </figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section id="models">
+    <h2>4. Downloaded Qwen4 Models &amp; GPU Setup</h2>
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Model Build</th>
+            <th>Location &amp; Launch Script</th>
+            <th>Footprint</th>
+            <th>Status</th>
+            <th>Best Use</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="highlight">
+            <td><strong>SC117 Qwen4-35B-A3B Abliterated UD-IQ4_XS</strong></td>
+            <td><code>~/llm/models/qwen4-sc117/</code><br><code>~/llm/qwen4-sc117.sh</code> (port <code>19091</code>)</td>
+            <td>31 GB total<br>20G GPU (<code>card1</code>) + 11G CPU PLE + 861M vision</td>
+            <td><span class="badge b-good">LIVE on card1</span><br>23.3/24 GB VRAM, 89&ndash;132 tok/s, 56&ndash;96% MTP accept</td>
+            <td><strong>Daily single-GPU work</strong> while Nerd Suite shares the machine. 834/912 tensors match official Unsloth Qwen4 (KLD 0.037).</td>
+          </tr>
+          <tr>
+            <td><strong>AtomicChat Qwen4-35B-A3B Uncensored Q8_0 + v6 Repair LoRA</strong></td>
+            <td><code>~/llm/models/qwen4-atomic-q8/</code><br><code>~/llm/qwen4-atomic-q8.sh</code> (port <code>19092</code>)</td>
+            <td>57 GB total<br>36G + 21G shards + 3.9M LoRA + 861M vision</td>
+            <td><span class="badge b-acc">READY on disk</span><br>Script has dual-GPU VRAM guard (&gt;2 GB refuses start)</td>
+            <td><strong>Max accuracy on both 7900 XTX cards</strong> (48 GB VRAM) once <code>card2</code> and ~24 GB RAM are free.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="harnesses">
+    <h2>5. Five-Agent Harness Research &amp; Installed Upgrades</h2>
+    <p>Both local tools were upgraded safely without touching Nerd Suite's fork (<code>~/Code/hermes-agent</code>): <strong>OpenCode</strong> upgraded <code>1.18.18 &rarr; 1.19.6</code>; <strong>Hermes Agent</strong> upgraded to <code>v1.0.2+1661.g7c1161b</code> (config migrated v34&rarr;v58, dashboard restarted).</p>
+
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Harness</th>
+            <th>Anti-Loop Protection</th>
+            <th>Post-Task Context</th>
+            <th>Local Qwen4 Fit</th>
+            <th>Best Role</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="highlight">
+            <td><strong>Nerd Genie</strong> (Go, ~51 pkgs)</td>
+            <td><span class="badge b-good">Best in class (5 layers)</span><br>Same-call, same-wall, progress meter, forced tool-off rethink + 10-round ban, job pacing</td>
+            <td><span class="badge b-good">Fixed today</span><br>Handoff now carries full paths, decisions, browser state, final reply, and plain Q&amp;A</td>
+            <td><span class="badge b-good">Hardened today</span><br>XML tool repair, orphan <code>&lt;/think&gt;</code>, 5-min prefill window, native timings</td>
+            <td>Multi-task builds, unattended jobs, visible Chrome QA, Signal/cron</td>
+          </tr>
+          <tr>
+            <td><strong>OpenCode <code>1.19.6</code></strong> (TS/Bun)</td>
+            <td><span class="badge b-bad">Weak</span><br>Single-message <code>parts.slice(-3)</code> check; spiralled to 517 calls on Qwen</td>
+            <td><span class="badge b-good">Continuous chat</span><br>Great inside one session; no cross-session memory</td>
+            <td><span class="badge b-warn">Fair</span><br>No Qwen XML tool repair; tool pruning can bust KV prefix</td>
+            <td>Fast interactive terminal chat, <code>@file</code> edits, LSP/MCP, <code>/undo</code></td>
+          </tr>
+          <tr>
+            <td><strong>Hermes Agent <code>v1.0.2</code></strong> (Python)</td>
+            <td><span class="badge b-warn">Medium</span><br><code>hard_stop_enabled</code> defaults false interactively; mutations reset counters</td>
+            <td><span class="badge b-good">Strong</span><br>Continuous session + SQLite FTS5 <code>session_search</code></td>
+            <td><span class="badge b-warn">Fair</span><br>Strips text <code>&lt;tool_call&gt;</code> instead of repairing; ~1M LOC monolith</td>
+            <td>Always-on multi-channel gateway &amp; managed llama.cpp runtime</td>
+          </tr>
+          <tr>
+            <td><strong>Claude Code + <code>llama-server</code></strong></td>
+            <td><span class="badge b-warn">Basic</span><br>Prompt-guided, no mechanical done-checks</td>
+            <td><span class="badge b-good">Continuous chat</span><br>Strong single-session ergonomics via <code>/v1/messages</code></td>
+            <td><span class="badge b-acc">Good</span><br>Works well on llama-server native Anthropic endpoint</td>
+            <td>Alternative interactive coding loop</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="shipped">
+    <h2>6. TDD Fixes Shipped Today (<code>10743b0c</code> &amp; <code>6612827e</code>)</h2>
+    <div class="grid2">
+      <div class="card">
+        <h4>Batch 1: Qwen4 Wire, Repair &amp; Prefill (<code>10743b0c</code>)</h4>
+        <ul>
+          <li><strong>Prefill timeout window:</strong> Prompts &gt;16 KiB or with screenshots get 5&times;60s (5 min) prefill before headers arrive, then 60s stall checks once streaming.</li>
+          <li><strong>Qwen4 XML tool-call repair:</strong> Parses <code>&lt;tool_call&gt;&lt;function=name&gt;&lt;parameter=k&gt;v&lt;/parameter&gt;&lt;/function&gt;&lt;/tool_call&gt;</code> and JSON <code>"parameters"</code> key.</li>
+          <li><strong>Orphan <code>&lt;/think&gt;</code> stripping:</strong> Strips prefilled thought blocks cleanly without touching inline prose mentions.</li>
+          <li><strong>OpenAI stream fidelity:</strong> Reads standalone <code>timings</code> without <code>usage</code>, tracks <code>delta.reasoning</code> alias, appends split streamed tool names.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h4>Batch 2 &amp; 3: Continuity &amp; Reliability (<code>6612827e</code>)</h4>
+        <ul>
+          <li><strong>Post-task handoff continuity:</strong> Fixed orphaned no-record replies (<code>EventReply</code> now logs task number), surfaced plain Q&amp;A in <code>RecentWork</code>, and carried full file paths, decisions, and final reply for the latest task.</li>
+          <li><strong>Safe fuzzy edits:</strong> <code>edit.Replace</code> now refuses multiple forgiving matches with <code>ErrSpanNotUnique</code> instead of silently editing the first.</li>
+          <li><strong>Shell escalation gate:</strong> <code>action=serve</code> with <code>escalate=true</code> now enforces the same permission gate as <code>start</code>.</li>
+          <li><strong>Progress meter:</strong> Hashes normalized text so changing timestamps cannot mask a repeating stall or leak RAM.</li>
+          <li><strong>Pinned dedup &amp; job review window:</strong> Stops duplicating <code>[pinned]</code> results in <code>recordResults</code>; gives <code>closeTheJob</code> the full 3-minute <code>ReviewTime</code> window instead of 10s wrap-up.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="roadmap">
+    <h2>7. Phase 2 Audit Roadmap (Next High-ROI Improvements)</h2>
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Priority</th>
+            <th>Area &amp; File</th>
+            <th>Root Cause Found in Audit</th>
+            <th>Planned Fix</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span class="badge b-bad">P1</span></td>
+            <td>10,000-row SQLite cliff<br><code>internal/log/read.go:45</code></td>
+            <td><code>ByKind</code> caps at 10,000 rows and errors once a home exceeds 10k checkpoints, blocking new task startup.</td>
+            <td>Add bounded descending query (<code>LatestByKind</code>) for task numbering and recent work.</td>
+          </tr>
+          <tr>
+            <td><span class="badge b-bad">P1</span></td>
+            <td>500ms O(N&sup2;) DB scans<br><code>cmd/nerdgenie/watchedmodel.go:145</code></td>
+            <td>Status refresh calls <code>store.ByTask</code> every 500ms during streaming; <code>nextResultLabel</code> rescans on every tool call.</td>
+            <td>Cache task start time and result counter in memory on the active run.</td>
+          </tr>
+          <tr>
+            <td><span class="badge b-warn">P1</span></td>
+            <td>KV-cache layout &amp; eviction<br><code>internal/context/window.go:98,209</code></td>
+            <td><code>whatIsKnown</code>/<code>pinned</code> sit above <code>onTheTable</code>; screenshots sit after changing header; 1-message eviction busts cache at 128K.</td>
+            <td>Move dynamic memory/pins below stable prefix and evict in ~10&ndash;15% chunks.</td>
+          </tr>
+          <tr>
+            <td><span class="badge b-warn">P2</span></td>
+            <td>Browser worker stability<br><code>internal/browser/process.go:218</code><br><code>worker/browser/src/act-methods.ts:312</code></td>
+            <td>Stderr scanner uses 4 KiB buffer (deadlock risk on long errors); <code>nothingHappened</code> compares snapshot to itself; Chrome zombie on launch error.</td>
+            <td>Increase stderr scanner buffer, diff before/after snapshots, kill child on startup failure.</td>
+          </tr>
+          <tr>
+            <td><span class="badge b-acc">P2</span></td>
+            <td>Minor polish spotted live<br><code>internal/loop/situation.go</code></td>
+            <td>Live benchmark showed repeated filenames in <code>files changed in this task: game.js, index.html, ..., game.js</code>.</td>
+            <td>Deduplicate filenames preserving edit order.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer>
+    Generated by Antigravity &middot; Repo: <code>/home/jared/Code/coeus</code> &middot; Binary: <code>bin/nerdgenie</code> (<code>6612827e22a8</code>) &middot; Live server: <code>http://127.0.0.1:19091</code> (card1)
+  </footer>
+</div>
+<script>
+const btn = document.getElementById('themeBtn');
+btn.addEventListener('click', () => {
+  const root = document.documentElement;
+  const dark = root.getAttribute('data-theme') === 'dark' || (!root.getAttribute('data-theme') && matchMedia('(prefers-color-scheme: dark)').matches);
+  root.setAttribute('data-theme', dark ? 'light' : 'dark');
+});
+</script>
+</body>
+</html>

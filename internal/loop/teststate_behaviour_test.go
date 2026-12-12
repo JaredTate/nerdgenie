@@ -185,8 +185,10 @@ func TestTheSituationNamesChangedFilesByTheirShortNames(t *testing.T) {
 // the step and go on.
 func TestTheSameTestFailingForADozenRunsDrawsAStuckLine(t *testing.T) {
 	steps := []testkit.Step{}
+	editAnswers := make([]string, 0, loop.StuckTestRuns)
 	answers := []string{}
 	for at := 1; at <= loop.StuckTestRuns; at++ {
+		editAnswers = append(editAnswers, "edited /p/src/engine.js by 1 line")
 		steps = append(steps,
 			callStep("I will change the engine.", callFor(fmt.Sprintf("e%d", at), contract.ToolEdit, fmt.Sprintf(`{"path":"/p/src/engine.js","old":"a%d","new":"b%d"}`, at, at))),
 			callStep("Now the tests.", callFor(fmt.Sprintf("t%d", at), contract.ToolShell, `{"command":"node --test tests/"}`)))
@@ -198,7 +200,7 @@ func TestTheSameTestFailingForADozenRunsDrawsAStuckLine(t *testing.T) {
 		}
 	}
 	steps = append(steps, answerStep("I cannot make it pass. What changed: the engine. What I checked: the tests. What is left: one test."))
-	built := newHarness(t, steps, scriptedTool(contract.ToolEdit, "edited /p/src/engine.js by 1 line"), scriptedTool(contract.ToolShell, answers...))
+	built := newHarness(t, steps, scriptedTool(contract.ToolEdit, editAnswers...), scriptedTool(contract.ToolShell, answers...))
 
 	built.ask(t, "make the tests pass")
 

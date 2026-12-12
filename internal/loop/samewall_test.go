@@ -107,3 +107,21 @@ func TestForgetEmptiesTheWall(t *testing.T) {
 		t.Errorf("the wall was still called after forget()")
 	}
 }
+
+// TestRepeatedIdenticalErrorsFromTweakedArgumentsHitTheWall proves a model that
+// keeps changing a tool's arguments while hitting the exact same failure every
+// round still trips the same-wall detector at SameWallRecurrences.
+func TestRepeatedIdenticalErrorsFromTweakedArgumentsHitTheWall(t *testing.T) {
+	var wall sameWall
+	for attempt := 0; attempt < SameWallRecurrences-1; attempt++ {
+		wall.noteFailure("shell", fmt.Sprintf("shell:try-%d", attempt), "the command could not be run: fork/exec /bin/bash: no such file or directory")
+	}
+	if _, hit := wall.hit(); hit {
+		t.Fatalf("the wall fired early at %d failures", SameWallRecurrences-1)
+	}
+	wall.noteFailure("shell", "shell:try-last", "the command could not be run: fork/exec /bin/bash: no such file or directory")
+	mark, hit := wall.hit()
+	if !hit || mark != "shell:try-last" {
+		t.Errorf("got (%q, %v), want the sixth identical failure from shell to hit the wall", mark, hit)
+	}
+}

@@ -30,6 +30,7 @@ package loop
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/JaredTate/nerdgenie/internal/contract"
 )
@@ -52,8 +53,10 @@ const (
 // came back, with the volatile tokens taken out, and the mark of the call that
 // produced it, so the wall can name the call that kept hitting it.
 type walledResult struct {
+	tool        string
 	mark        string
 	fingerprint string
+	failed      bool
 }
 
 // sameWall remembers the newest results of a task, to see when one of them
@@ -66,7 +69,23 @@ type sameWall struct {
 // produced it, and forgets the oldest when the window is full. The caller
 // leaves out a poll or a tail, whose repeats are waiting, not a wall.
 func (wall *sameWall) note(mark string, resultText string) {
-	wall.recent = append(wall.recent, walledResult{mark: mark, fingerprint: normalizedFingerprint(resultText)})
+	wall.append(walledResult{mark: mark, fingerprint: normalizedFingerprint(resultText)})
+}
+
+// noteFailure remembers a failed tool result together with its tool name, so
+// repeated identical errors from the same tool hit the wall even when the
+// model tweaks the arguments each round.
+func (wall *sameWall) noteFailure(toolName string, mark string, resultText string) {
+	wall.append(walledResult{
+		tool:        toolName,
+		mark:        mark,
+		fingerprint: normalizedFingerprint(resultText),
+		failed:      true,
+	})
+}
+
+func (wall *sameWall) append(entry walledResult) {
+	wall.recent = append(wall.recent, entry)
 	if len(wall.recent) > SameWallWindow {
 		wall.recent = wall.recent[len(wall.recent)-SameWallWindow:]
 	}
@@ -84,11 +103,19 @@ func (wall *sameWall) note(mark string, resultText string) {
 // is not read as a wall while the work is really moving.
 func (wall *sameWall) hit() (string, bool) {
 	counts := map[string]int{}
+	failCounts := map[string]int{}
 	for _, past := range wall.recent {
 		key := past.mark + "\x00" + past.fingerprint
 		counts[key]++
 		if counts[key] >= SameWallRecurrences {
 			return past.mark, true
+		}
+		if past.failed && past.tool != "" {
+			failKey := past.tool + "\x00fail\x00" + past.fingerprint
+			failCounts[failKey]++
+			if failCounts[failKey] >= SameWallRecurrences {
+				return past.mark, true
+			}
 		}
 	}
 	return "", false
@@ -98,6 +125,23 @@ func (wall *sameWall) hit() (string, bool) {
 // cut — so the recurrences before it do not fire the wall again at once.
 func (wall *sameWall) forget() {
 	wall.recent = nil
+}
+
+// noteWallResult records one non-poll tool result in the same-wall window,
+// grouping failed results by tool so repeated identical errors from tweaked
+// arguments still hit the wall.
+func (running *run) noteWallResult(call contract.ToolCall, text string, failed bool) {
+	if isAPollOrTail(call) {
+		return
+	}
+	mark := fingerprintOf(call)
+	trimmed := strings.TrimSpace(text)
+	isError := failed || strings.HasPrefix(trimmed, "the command could not be run:") || strings.HasPrefix(trimmed, "not as expected:")
+	if _, isTestRun := testStateIn(text); isError && !isTestRun {
+		running.wall.noteFailure(call.Name, mark, text)
+		return
+	}
+	running.wall.note(mark, text)
 }
 
 // isAPollOrTail says whether a call is a shell poll or tail, whose result is

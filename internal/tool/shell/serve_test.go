@@ -174,3 +174,67 @@ func TestAServedCommandIsHandedToTheSandboxWithTheServeTimeout(t *testing.T) {
 		t.Errorf("the server's command was handed to the sandbox with a timeout of %v, want ServeTimeout %v", commands[0].Timeout, shell.ServeTimeout)
 	}
 }
+
+func TestAServeWithEscalateRefusesWhenPermissionDenies(t *testing.T) {
+	sandbox := newSlowSandbox()
+	clock := testkit.NewFakeClock(theMoment)
+	table := filepath.Join(t.TempDir(), "tcp")
+	aSocketTable(t, table, 22)
+	tool := shell.New(shell.Settings{
+		Sandbox:          sandbox,
+		Permission:       testkit.NewFakePermission(contract.RulingDeny),
+		Clock:            clock,
+		Home:             testkit.NewTempHome(t),
+		NerdGenieProgram: filepath.Join(t.TempDir(), "nerdgenie"),
+		WorkingDirectory: t.TempDir(),
+		SocketTables:     []string{table},
+	})
+
+	_, err := run(t, tool, map[string]any{
+		"action":   "serve",
+		"command":  "nginx",
+		"escalate": true,
+		"reason":   "bind port 80",
+	})
+	if err == nil {
+		t.Fatalf("an escalated serve was allowed despite permission denying it")
+	}
+	if sandbox.Ran() != 0 {
+		t.Errorf("the sandbox ran %d commands after permission denied escalation, want 0", sandbox.Ran())
+	}
+}
+
+// TestAServeWithEscalatePreviewsWhenPermissionAsks proves an escalated serve
+// honors an ask ruling by returning the preview instead of running outside the
+// fence.
+func TestAServeWithEscalatePreviewsWhenPermissionAsks(t *testing.T) {
+	sandbox := newSlowSandbox()
+	clock := testkit.NewFakeClock(theMoment)
+	table := filepath.Join(t.TempDir(), "tcp")
+	aSocketTable(t, table, 22)
+	tool := shell.New(shell.Settings{
+		Sandbox:          sandbox,
+		Permission:       testkit.NewFakePermission(contract.RulingAsk),
+		Clock:            clock,
+		Home:             testkit.NewTempHome(t),
+		NerdGenieProgram: filepath.Join(t.TempDir(), "nerdgenie"),
+		WorkingDirectory: t.TempDir(),
+		SocketTables:     []string{table},
+	})
+
+	output, err := run(t, tool, map[string]any{
+		"action":   "serve",
+		"command":  "nginx",
+		"escalate": true,
+		"reason":   "bind port 80",
+	})
+	if err != nil {
+		t.Fatalf("an escalated serve preview failed: %v", err)
+	}
+	if !strings.Contains(output.Text, "nginx") {
+		t.Errorf("the preview %q did not name the command", output.Text)
+	}
+	if sandbox.Ran() != 0 {
+		t.Errorf("the sandbox ran %d commands while awaiting escalation approval, want 0", sandbox.Ran())
+	}
+}

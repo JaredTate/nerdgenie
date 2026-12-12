@@ -76,6 +76,9 @@ func Replace(content string, wanted string, replacement string) (string, string,
 
 	found := false
 	for _, way := range matchers {
+		uniqueSpan := ""
+		uniqueAt := -1
+		matches := 0
 		for _, span := range way.spans(content, wanted) {
 			at := strings.Index(content, span)
 			if at < 0 || span == "" {
@@ -87,9 +90,24 @@ func Replace(content string, wanted string, replacement string) (string, string,
 					len(span), len(wanted), ErrSpanNotFound)
 			}
 			if at != strings.LastIndex(content, span) {
+				matches += 2
 				continue
 			}
-			return content[:at] + replacement + content[at+len(span):], way.name, nil
+			if matches > 0 && at != uniqueAt {
+				matches++
+				continue
+			}
+			if matches == 0 {
+				uniqueSpan = span
+				uniqueAt = at
+				matches = 1
+			}
+		}
+		if matches == 1 {
+			return content[:uniqueAt] + replacement + content[uniqueAt+len(uniqueSpan):], way.name, nil
+		}
+		if matches > 1 {
+			return "", "", fmt.Errorf("the edit looked for %q: %w", cutForMessage(wanted), ErrSpanNotUnique)
 		}
 	}
 	if !found {

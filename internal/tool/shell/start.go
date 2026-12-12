@@ -57,18 +57,12 @@ func (tool *Tool) start(ctx context.Context, asked Call) (contract.ToolOutput, e
 		return contract.ToolOutput{}, fmt.Errorf("the shell tool is off because the sandbox cannot run, and nothing runs outside the fence: %w", err)
 	}
 	if asked.Escalate {
-		decision, err := tool.askAboutEscalation(ctx, asked)
+		preview, stop, err := tool.checkEscalation(ctx, asked)
 		if err != nil {
 			return contract.ToolOutput{}, err
 		}
-		if decision.Ruling == contract.RulingAsk {
-			return contract.ToolOutput{Text: previewText(decision, asked)}, nil
-		}
-		if decision.Ruling != contract.RulingAllow {
-			return contract.ToolOutput{}, fmt.Errorf(
-				"this command did not run with administrator powers, because the permission function ruled %q "+
-					"and only the ruling %q runs a command outside the fence; run it without escalate, or ask the user again",
-				decision.Ruling, contract.RulingAllow)
+		if stop {
+			return preview, nil
 		}
 	}
 
@@ -78,6 +72,25 @@ func (tool *Tool) start(ctx context.Context, asked Call) (contract.ToolOutput, e
 		return contract.ToolOutput{}, err
 	}
 	return tool.waitOrYield(ctx, entry)
+}
+
+// checkEscalation runs the permission gate for an escalated command and says
+// whether the caller should return a preview instead of starting the work.
+func (tool *Tool) checkEscalation(ctx context.Context, asked Call) (contract.ToolOutput, bool, error) {
+	decision, err := tool.askAboutEscalation(ctx, asked)
+	if err != nil {
+		return contract.ToolOutput{}, true, err
+	}
+	if decision.Ruling == contract.RulingAsk {
+		return contract.ToolOutput{Text: previewText(decision, asked)}, true, nil
+	}
+	if decision.Ruling != contract.RulingAllow {
+		return contract.ToolOutput{}, true, fmt.Errorf(
+			"this command did not run with administrator powers, because the permission function ruled %q "+
+				"and only the ruling %q runs a command outside the fence; run it without escalate, or ask the user again",
+			decision.Ruling, contract.RulingAllow)
+	}
+	return contract.ToolOutput{}, false, nil
 }
 
 // workOf is the piece of work the entry runs: the fence for an ordinary command

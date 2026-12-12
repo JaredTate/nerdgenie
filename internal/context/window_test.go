@@ -217,3 +217,39 @@ func allMessageText(request contract.Request) string {
 	}
 	return strings.Join(parts, "\n")
 }
+
+// TestAPinnedResultOnTheTableIsNotDuplicatedBelowIt proves resultsThatLeftTheTable
+// recognises a "[pinned] r1:" label on the table and does not add a duplicate
+// summary line for r1 beneath it.
+func TestAPinnedResultOnTheTableIsNotDuplicatedBelowIt(t *testing.T) {
+	builder := newTestBuilder(t, Options{})
+	input := sampleInput()
+	input.ContextLength = 200000
+	input.Record.Work.Results = []contract.ResultLine{{
+		ID: "r1", Summary: "important config", Pinned: true,
+	}}
+	input.Messages = []contract.Message{
+		{
+			Role:      contract.RoleAssistant,
+			Text:      "Reading config.",
+			ToolCalls: []contract.ToolCall{{ID: "call_1", Name: "read", Input: json.RawMessage(`{"path":"a"}`)}},
+		},
+		{
+			Role: contract.RoleUser,
+			ToolResults: []contract.ToolResult{{
+				CallID: "call_1",
+				Label:  "r1",
+				Text:   "full config body",
+			}},
+		},
+	}
+
+	request, err := builder.Build(t.Context(), input)
+	if err != nil {
+		t.Fatalf("cannot build the working context: %v", err)
+	}
+	whole := allMessageText(request)
+	if strings.Contains(whole, "- [pinned] r1") {
+		t.Errorf("pinned result r1 was duplicated in recordResults even though it is on the table:\n%s", whole)
+	}
+}

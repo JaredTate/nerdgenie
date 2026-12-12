@@ -920,6 +920,7 @@ internal/provider/outputcap_test.go
 internal/provider/parts_test.go
 internal/provider/props.go
 internal/provider/props_test.go
+internal/provider/qwen4_test.go
 internal/provider/retry.go
 internal/provider/retry_test.go
 internal/provider/schema.go
@@ -1034,6 +1035,7 @@ internal/repair/integration_test.go
 internal/repair/names.go
 internal/repair/names_test.go
 internal/repair/problems.go
+internal/repair/qwen4_test.go
 internal/repair/repair.go
 internal/repair/testdata/arguments-as-string.txt
 internal/repair/testdata/arguments-not-an-object.txt

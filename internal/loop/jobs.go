@@ -150,7 +150,7 @@ func (theLoop *Loop) finishJobTask(ctx context.Context, task Task, number string
 	if err != nil || added {
 		return outcome, err
 	}
-	return outcome, theLoop.closeTheJob(ctx, task.Channel, jobID, held, task.Unattended, whatStaysRed(outcome.JobProof, held))
+	return outcome, theLoop.closeTheJob(turnCtx, ctx, task.Channel, jobID, held, task.Unattended, whatStaysRed(outcome.JobProof, held))
 }
 
 // TheJobPickUpLine is the ask a job's task is picked up with when the job
@@ -359,11 +359,14 @@ func everyTaskIsDone(held contract.Record) bool {
 }
 
 // closeTheJob runs the job's own done-check and review when its last task has
-// finished, and sends the final report.
-func (theLoop *Loop) closeTheJob(ctx context.Context, where contract.Channel, jobID string,
+// finished, and sends the final report. The review gets the loop's three-minute
+// review window under turnCtx rather than the ten-second wrap-up context, so a
+// local model reading a full job record is not cut off before it can answer,
+// and the final report goes out under a fresh wrap-up window afterwards.
+func (theLoop *Loop) closeTheJob(turnCtx, wrapCtx context.Context, where contract.Channel, jobID string,
 	held contract.Record, unattended bool, staysRed string) error {
 	report := fmt.Sprintf("Job %s is finished: every one of its %d tasks is done%s.", jobID, held.Header.TasksTotal,
-		theJobsSpan(theLoop.theTimingOf(ctx, jobID), theLoop.options.Clock.Now()))
+		theJobsSpan(theLoop.theTimingOf(wrapCtx, jobID), theLoop.options.Clock.Now()))
 	if err := record.DoneCheck(held); err != nil {
 		report = fmt.Sprintf("Job %s has run every task, and its done list is not proven yet. %s", jobID, err.Error())
 		if staysRed != "" {
@@ -379,16 +382,20 @@ func (theLoop *Loop) closeTheJob(ctx context.Context, where contract.Channel, jo
 	if unattended {
 		offerTo = nil
 	}
-	whole, answer := theLoop.askTheFourQuestions(ctx, string(record.Print(held)))
+	reviewCtx, stopReview := theLoop.timeForTheReview(turnCtx)
+	defer stopReview()
+	whole, answer := theLoop.askTheFourQuestions(reviewCtx, string(record.Print(held)))
 	outcome := "no lesson"
 	if answer != "" {
-		if err := theLoop.keepTheLesson(ctx, offerTo, "job "+jobID, answer); err != nil {
+		if err := theLoop.keepTheLesson(reviewCtx, offerTo, "job "+jobID, answer); err != nil {
 			return err
 		}
 		outcome = "kept the fourth answer as a lesson"
 	}
-	theLoop.logTheQuestion(ctx, contract.RecordLogKey(contract.RecordJob, jobID), "review", TheFourQuestions, whole, outcome)
-	return theLoop.tell(ctx, where, report)
+	theLoop.logTheQuestion(reviewCtx, contract.RecordLogKey(contract.RecordJob, jobID), "review", TheFourQuestions, whole, outcome)
+	sendCtx, stopSend := theLoop.timeToWrapUp(turnCtx)
+	defer stopSend()
+	return theLoop.tell(sendCtx, where, report)
 }
 
 // tell writes a message into the log and then sends it, which is the order

@@ -117,11 +117,12 @@ func (running *run) noteAResultThatSaysSomethingNew(call contract.ToolCall, text
 	if said == "" {
 		return
 	}
+	key := normalizedFingerprint(said)
 	if running.thingsSaid == nil {
 		running.thingsSaid = map[string]bool{}
 	}
-	if !running.thingsSaid[said] {
-		running.thingsSaid[said] = true
+	if !running.thingsSaid[key] {
+		running.thingsSaid[key] = true
 		running.noteProgress()
 	}
 }

@@ -23,6 +23,13 @@ type RecentTask struct {
 	// what it last produced, the files it changed, and where the model said
 	// the work stood.
 	Standing string
+	// Files lists the full paths changed during the task, when any were logged.
+	Files []string
+	// Decisions lists the key choices recorded during the task, with their
+	// reasons.
+	Decisions []string
+	// Reply is the final answer sent to the user when the task ended.
+	Reply string
 }
 
 // The bounds on the recent-work block, so it can never grow the prompt without
@@ -41,6 +48,13 @@ const (
 	// on the live game build the line named the game and not its folder, and
 	// the next task went looking for the game in the wrong place.
 	MaxRecentStandingRunes = 300
+	// MaxRecentFiles caps how many changed file paths a handoff lists.
+	MaxRecentFiles = 10
+	// MaxRecentDecisions caps how many recorded decisions a handoff lists.
+	MaxRecentDecisions = 4
+	// MaxRecentReplyRunes caps the final reply excerpt carried into the next
+	// task so a follow-up has immediate continuity without bloating the prompt.
+	MaxRecentReplyRunes = 500
 )
 
 // recentWorkHeading opens the recent-work block and says what its lines are. It
@@ -56,8 +70,8 @@ func recentWorkText(tasks []RecentTask) string {
 	if len(tasks) > MaxRecentTasks {
 		tasks = tasks[:MaxRecentTasks]
 	}
-	lines := make([]string, 0, len(tasks))
-	for _, task := range tasks {
+	lines := make([]string, 0, len(tasks)*4)
+	for index, task := range tasks {
 		status := ""
 		if task.Status != "" && task.Status != "done" {
 			status = " (" + task.Status + ")"
@@ -66,8 +80,36 @@ func recentWorkText(tasks []RecentTask) string {
 			task.Number, status,
 			cutToRunes(firstSentence(oneLine(task.Ask)), MaxRecentAskRunes),
 			cutToRunes(oneLine(task.Standing), MaxRecentStandingRunes)))
+		if index == 0 {
+			lines = append(lines, recentHandoffDetails(task)...)
+		}
 	}
 	return strings.Join(lines, "\n")
+}
+
+// recentHandoffDetails writes bounded detail lines for the most recent task
+// when full paths, decisions, or a final reply are available, so a follow-up
+// starts with concrete context instead of starting blind.
+func recentHandoffDetails(task RecentTask) []string {
+	details := []string{}
+	if len(task.Files) > 0 {
+		shown := task.Files
+		if len(shown) > MaxRecentFiles {
+			shown = shown[:MaxRecentFiles]
+		}
+		details = append(details, "  files: "+cutToRunes(oneLine(strings.Join(shown, ", ")), MaxRecentReplyRunes))
+	}
+	if len(task.Decisions) > 0 {
+		shown := task.Decisions
+		if len(shown) > MaxRecentDecisions {
+			shown = shown[:MaxRecentDecisions]
+		}
+		details = append(details, "  decisions: "+cutToRunes(oneLine(strings.Join(shown, "; ")), MaxRecentReplyRunes))
+	}
+	if reply := strings.TrimSpace(task.Reply); reply != "" {
+		details = append(details, "  last reply: "+cutToRunes(oneLine(reply), MaxRecentReplyRunes))
+	}
+	return details
 }
 
 // firstSentence keeps an ask down to its first sentence, so one line of recent

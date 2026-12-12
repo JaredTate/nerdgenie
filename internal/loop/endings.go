@@ -465,13 +465,17 @@ func (running *run) send(ctx context.Context, text string) error {
 	if strings.TrimSpace(text) == "" {
 		return nil
 	}
-	if err := running.theLoop.logEvent(ctx, running.taskID(), contract.EventReply, struct {
+	replyTask := running.taskID()
+	if replyTask == "" {
+		replyTask = running.number
+	}
+	if err := running.theLoop.logEvent(ctx, replyTask, contract.EventReply, struct {
 		Text string `json:"text"`
 	}{Text: text}); err != nil {
 		return err
 	}
 	if err := running.channel.Send(ctx, text); err != nil {
-		return fmt.Errorf("cannot send the reply of task %q to the user: %w", running.taskID(), err)
+		return fmt.Errorf("cannot send the reply of task %q to the user: %w", replyTask, err)
 	}
 	return nil
 }

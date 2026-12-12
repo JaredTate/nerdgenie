@@ -70,6 +70,15 @@ func (tool *Tool) serve(ctx context.Context, asked Call) (contract.ToolOutput, e
 	if err := tool.settings.Sandbox.Available(); err != nil {
 		return contract.ToolOutput{}, fmt.Errorf("the shell tool is off because the sandbox cannot run, and nothing runs outside the fence: %w", err)
 	}
+	if asked.Escalate {
+		preview, stop, err := tool.checkEscalation(ctx, asked)
+		if err != nil {
+			return contract.ToolOutput{}, err
+		}
+		if stop {
+			return preview, nil
+		}
+	}
 	before, _ := orientation.EveryListeningPort(tool.socketTables()...)
 	entry, err := tool.running.add(asked.Command, serveTimeoutFor(tool.settings.Timeout), tool.now(), tool.workOf(asked))
 	if err != nil {

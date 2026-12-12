@@ -186,7 +186,9 @@ func resultsThatLeftTheTable(listed string, onTheTable map[string]bool) string {
 	items := 0
 	for _, line := range lines {
 		if strings.HasPrefix(line, resultItemMark) {
-			label, _, _ := strings.Cut(strings.TrimPrefix(line, resultItemMark), " ")
+			trimmed := strings.TrimPrefix(line, resultItemMark)
+			trimmed = strings.TrimPrefix(trimmed, "[pinned] ")
+			label, _, _ := strings.Cut(trimmed, " ")
 			if onTheTable[label] {
 				continue
 			}

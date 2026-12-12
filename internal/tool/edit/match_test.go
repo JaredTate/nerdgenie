@@ -84,6 +84,17 @@ func TestASpanThatAppearsTwiceIsRefused(t *testing.T) {
 	}
 }
 
+func TestTwoDistinctWhitespaceMatchesAreRefusedAsNotUnique(t *testing.T) {
+	before := "let  x = 1\nlet   x = 1\n"
+	_, _, err := edit.Replace(before, "let x = 1", "let x = 2")
+	if err == nil {
+		t.Fatalf("two distinct whitespace-normalized matches were silently replaced instead of refused")
+	}
+	if !strings.Contains(err.Error(), "more") {
+		t.Errorf("the refusal reads %q and does not say the span matched more than once", err)
+	}
+}
+
 func TestASpanThatIsNotThereIsRefused(t *testing.T) {
 	_, _, err := edit.Replace("alpha\n", "omega", "delta")
 	if err == nil {

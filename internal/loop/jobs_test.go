@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/JaredTate/nerdgenie/internal/contract"
 	"github.com/JaredTate/nerdgenie/internal/loop"
@@ -186,5 +187,47 @@ func TestNothingRunsWhenNoJobTaskIsDue(t *testing.T) {
 	}
 	if ran {
 		t.Error("the loop said it ran a task, and there are no jobs at all")
+	}
+}
+
+type slowReviewModel struct {
+	contract.Model
+	clock            *testkit.FakeClock
+	sawReview        bool
+	cancelledAtHalfM bool
+}
+
+func (recording *slowReviewModel) Send(ctx context.Context, request contract.Request, onDelta func(delta string)) (contract.Reply, error) {
+	if strings.Contains(testkit.WholeRequestText(request), loop.TheFourQuestions) {
+		recording.sawReview = true
+		recording.clock.Advance(30 * time.Second)
+		time.Sleep(10 * time.Millisecond)
+		recording.cancelledAtHalfM = ctx.Err() != nil
+	}
+	return recording.Model.Send(ctx, request, onDelta)
+}
+
+// TestClosingAJobGivesItsReviewTheFullReviewWindow proves closeTheJob uses the
+// three-minute review window rather than the ten-second wrap-up context, so a
+// local model reading a finished job record is not cut off before answering.
+func TestClosingAJobGivesItsReviewTheFullReviewWindow(t *testing.T) {
+	built := newHarness(t, twoTasksAndTheirReview(), scriptedTool("read", "the notes", "the notes"))
+	recording := &slowReviewModel{Model: built.model, clock: built.clock}
+	options := built.options()
+	options.Model = recording
+	options.Jobs = &jobWithAProvenDoneList{Job: built.jobs}
+	made, err := loop.New(options)
+	if err != nil {
+		t.Fatalf("cannot build a loop for the review deadline test: %v", err)
+	}
+	aJobOfTwoTasks(t, built)
+
+	runTheJobToTheEnd(t, made, built.channel)
+
+	if !recording.sawReview {
+		t.Fatal("closing the job never asked the four questions")
+	}
+	if recording.cancelledAtHalfM {
+		t.Errorf("the job review context was cancelled after 30s, want the full %v review window", loop.ReviewTime)
 	}
 }

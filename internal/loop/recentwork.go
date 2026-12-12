@@ -20,14 +20,10 @@ import (
 // depend on cmd.
 
 // recentFinishedWork gathers the tasks most recently finished or set aside out
-// of the event log: those whose newest checkpoint stands at done, stopped or
-// failed, newest first, at most workingcontext.MaxRecentTasks of them, turned
-// into the blocks the working context shows above the record so the model can
-// answer "where are we" itself. The task numbered exclude is left out, because
-// that is the task running now, or the one being picked up again.
-//
-// It reads the whole log once, so it is called once when a task starts and its
-// answer reused for every call that task makes, never on every call.
+// of the event log: both recorded tasks whose newest checkpoint stands at done,
+// stopped or failed, and plain-reply exchanges that used no tools. For the
+// newest finished task it also carries full file paths, recorded decisions,
+// and the final reply excerpt so a follow-up starts with full continuity.
 func recentFinishedWork(ctx context.Context, store contract.Store, exclude string) ([]workingcontext.RecentTask, error) {
 	saved, err := store.ByKind(ctx, contract.EventCheckpoint)
 	if err != nil {
@@ -35,10 +31,10 @@ func recentFinishedWork(ctx context.Context, store contract.Store, exclude strin
 	}
 	newestText := newestCheckpointTextOfEachTask(saved)
 
-	// Which of those tasks are finished, read from the newest checkpoint's
-	// header, newest first. The current task is left out whatever it stands at.
+	recorded := map[int]bool{}
 	finished := []int{}
 	for number, text := range newestText {
+		recorded[number] = true
 		if strconv.Itoa(number) == exclude {
 			continue
 		}
@@ -48,29 +44,133 @@ func recentFinishedWork(ctx context.Context, store contract.Store, exclude strin
 		}
 		finished = append(finished, number)
 	}
+
+	plainExchanges := recentPlainExchanges(ctx, store, exclude, recorded)
+	for number := range plainExchanges {
+		finished = append(finished, number)
+	}
+
 	sort.Sort(sort.Reverse(sort.IntSlice(finished)))
 	if len(finished) > workingcontext.MaxRecentTasks {
 		finished = finished[:workingcontext.MaxRecentTasks]
 	}
 
-	// The whole of each kept task is read back, so the ask is the user's own
-	// words even when a later checkpoint holds it elsewhere, and the standing is
-	// read off the record as it ended.
 	recent := make([]workingcontext.RecentTask, 0, len(finished))
-	for _, number := range finished {
+	for index, number := range finished {
+		if plain, isPlain := plainExchanges[number]; isPlain {
+			recent = append(recent, plain)
+			continue
+		}
 		keeper, err := record.Load(ctx, store, contract.RecordTask, strconv.Itoa(number))
 		if err != nil {
 			continue
 		}
 		held := keeper.Record()
-		recent = append(recent, workingcontext.RecentTask{
+		entry := workingcontext.RecentTask{
 			Number:   number,
 			Status:   string(held.Header.Status),
 			Ask:      held.Goal.Ask,
 			Standing: standingOf(held),
-		})
+		}
+		if index == 0 {
+			enrichRecentTask(ctx, store, strconv.Itoa(number), held, &entry)
+		}
+		recent = append(recent, entry)
 	}
 	return recent, nil
+}
+
+// recentPlainExchanges finds finished tasks that answered directly without
+// calling any tool (and therefore wrote no checkpoint), pairing each task's
+// logged user message and final reply.
+func recentPlainExchanges(ctx context.Context, store contract.Store, exclude string, recorded map[int]bool) map[int]workingcontext.RecentTask {
+	replies, err := store.ByKind(ctx, contract.EventReply)
+	if err != nil || len(replies) == 0 {
+		return nil
+	}
+	replyByTask := map[int]string{}
+	for _, event := range replies {
+		number, isTask := taskNumberOf(event.TaskID)
+		if !isTask || recorded[number] || strconv.Itoa(number) == exclude {
+			continue
+		}
+		var body struct {
+			Text string `json:"text"`
+		}
+		if json.Unmarshal(event.Body, &body) == nil && strings.TrimSpace(body.Text) != "" {
+			replyByTask[number] = body.Text
+		}
+	}
+	if len(replyByTask) == 0 {
+		return nil
+	}
+	messages, err := store.ByKind(ctx, contract.EventMessage)
+	if err != nil {
+		return nil
+	}
+	askByTask := map[int]string{}
+	for _, event := range messages {
+		number, isTask := taskNumberOf(event.TaskID)
+		if !isTask || replyByTask[number] == "" || askByTask[number] != "" {
+			continue
+		}
+		var body struct {
+			Text string `json:"text"`
+		}
+		if json.Unmarshal(event.Body, &body) == nil && strings.TrimSpace(body.Text) != "" {
+			askByTask[number] = body.Text
+		}
+	}
+	found := map[int]workingcontext.RecentTask{}
+	for number, reply := range replyByTask {
+		ask := askByTask[number]
+		if ask == "" {
+			continue
+		}
+		found[number] = workingcontext.RecentTask{
+			Number:   number,
+			Status:   string(contract.StatusDone),
+			Ask:      ask,
+			Standing: reply,
+		}
+	}
+	return found
+}
+
+// enrichRecentTask fills full file paths, recorded decisions, and the final
+// reply for the newest finished task so a follow-up has direct continuity.
+func enrichRecentTask(ctx context.Context, store contract.Store, taskID string, held contract.Record, entry *workingcontext.RecentTask) {
+	for _, decision := range held.Lessons.Decisions {
+		line := decision.ID + " " + decision.Text
+		if decision.Reason != "" {
+			line += " (" + decision.Reason + ")"
+		}
+		entry.Decisions = append(entry.Decisions, line)
+	}
+	events, err := store.ByTask(ctx, taskID)
+	if err != nil {
+		return
+	}
+	seenFiles := map[string]bool{}
+	for _, event := range events {
+		switch event.Kind {
+		case contract.EventFileChange:
+			var body struct {
+				Path string `json:"path"`
+			}
+			if json.Unmarshal(event.Body, &body) == nil && body.Path != "" && !seenFiles[body.Path] {
+				seenFiles[body.Path] = true
+				entry.Files = append(entry.Files, body.Path)
+			}
+		case contract.EventReply:
+			var body struct {
+				Text string `json:"text"`
+			}
+			if json.Unmarshal(event.Body, &body) == nil && strings.TrimSpace(body.Text) != "" {
+				entry.Reply = body.Text
+			}
+		}
+	}
 }
 
 // newestCheckpointTextOfEachTask is the text of the newest checkpoint of each
@@ -103,10 +203,9 @@ func endedOrSetAside(status contract.RecordStatus) bool {
 }
 
 // theSituationLinesWorthKeeping are the facts of a task's situation that still
-// matter once it has ended: what it changed, and where the model said the
-// work stood. On the live game build the next task was told the name of the
-// game and not its folder, and went looking for it under ~/Code.
-var theSituationLinesWorthKeeping = []string{"files changed in this task:", "tests:", "where the work stands:"}
+// matter once it has ended: what it changed, where the browser stood, and
+// where the model said the work stood.
+var theSituationLinesWorthKeeping = []string{"files changed in this task:", "tests:", "browser:", "where the work stands:"}
 
 // standingOf is one line on where a task ended: the summary of its last result,
 // which is what the task produced, then the facts of its situation worth

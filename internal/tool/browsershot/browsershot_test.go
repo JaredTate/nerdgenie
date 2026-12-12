@@ -62,6 +62,9 @@ func TestAScreenshotOfThePageIsSavedNumberedAndHandedBack(t *testing.T) {
 	if !strings.Contains(output.Text, "1 ") || !strings.Contains(output.Text, "e1") {
 		t.Errorf("the answer does not number the page's elements:\n%s", output.Text)
 	}
+	if !strings.Contains(output.Text, browsershot.VisualCheckPrompt) {
+		t.Errorf("the answer does not remind the model to inspect for visual defects:\n%s", output.Text)
+	}
 }
 
 // TestTheDescriptionFitsInTheCap keeps the tool's words inside the budget every

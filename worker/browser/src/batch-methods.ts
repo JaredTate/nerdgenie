@@ -5,9 +5,11 @@ import type { Page } from "playwright-core";
 import {
   actAndAssert,
   clickMethod,
+  holdMethod,
   pressMethod,
   scrollMethod,
   typeMethod,
+  waitMethod,
 } from "./act-methods.js";
 import { targetOf, typeIntoTarget } from "./actions.js";
 import { freshSnapshotFor } from "./act-methods.js";
@@ -18,7 +20,7 @@ import { readPage } from "./snapshot.js";
 import type { Session } from "./session.js";
 import type { ActStep, Diff, ScreenshotMark, StepMethodName } from "./types.js";
 
-/** The four methods a step may be, and the function that runs each one. */
+/** The six methods a step may be, and the function that runs each one. */
 const STEP_RUNNERS: Readonly<
   Record<StepMethodName, (session: Session, params: Record<string, unknown>) => Promise<Diff>>
 > = {
@@ -26,6 +28,8 @@ const STEP_RUNNERS: Readonly<
   type: typeMethod,
   press: pressMethod,
   scroll: scrollMethod,
+  hold: holdMethod,
+  wait: waitMethod,
 };
 
 /**

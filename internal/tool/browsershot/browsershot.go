@@ -19,6 +19,10 @@ import (
 // ThePictureIsSavedAt opens the line naming the file the picture was saved as.
 const ThePictureIsSavedAt = "the picture is saved at "
 
+// VisualCheckPrompt closes every new screenshot so the model inspects the image
+// critically for real rendering or layout defects instead of rubber-stamping it.
+const VisualCheckPrompt = "inspect the picture critically for visual defects (clipping, misaligned or floating parts, overlapping or cut-off UI, blank areas, or stalled animation) before marking any visual step done\n"
+
 // TheSamePictureOpens begins the result of a picture that is the same as the
 // last one taken at its size: run 23's visual QA took eleven screenshots,
 // several of the same board, and looked hard at each one. The same picture is
@@ -113,6 +117,7 @@ func (tool *Tool) Run(ctx context.Context, written json.RawMessage) (contract.To
 			fmt.Fprintf(text, "%d %s %q (%s)\n", mark.Number, mark.Role, mark.Name, mark.Ref)
 		}
 	}
+	text.WriteString(VisualCheckPrompt)
 	return contract.ToolOutput{Text: text.String(), Picture: picture.PNGBase64}, nil
 }
 

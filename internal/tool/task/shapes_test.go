@@ -224,3 +224,28 @@ func TestListOperationsAcceptTextAndJSONStringLists(t *testing.T) {
 			len(held.Goal.DoneWhen), len(held.Rules.StopWhen), len(held.Work.Plan))
 	}
 }
+
+// TestSetupOperationAndOptionalOperationWriteAllSectionsAtOnce proves the
+// schema marks operation optional and accepts "setup" so the model writes
+// why, done_when, stop_when, and plan in a single tool call.
+func TestSetupOperationAndOptionalOperationWriteAllSectionsAtOnce(t *testing.T) {
+	tool, keeper := newTool(t)
+	if tool.Spec().Fields[0].Required {
+		t.Fatalf("operation field is Required=true, want false so single-call setup works without ceremony")
+	}
+
+	if _, err := run(t, tool, map[string]any{
+		"operation": "setup",
+		"why":       "build a clean flight simulator",
+		"done_when": []any{"tests pass", "page renders"},
+		"stop_when": []any{"fatal error"},
+		"plan":      []any{"write tests", "implement"},
+	}); err != nil {
+		t.Fatalf("operation=setup was refused: %v", err)
+	}
+	held := keeper.Record()
+	if held.Goal.Why == "" || len(held.Goal.DoneWhen) != 2 || len(held.Rules.StopWhen) != 1 || len(held.Work.Plan) != 2 {
+		t.Errorf("record after setup: why=%q done=%d stop=%d plan=%d",
+			held.Goal.Why, len(held.Goal.DoneWhen), len(held.Rules.StopWhen), len(held.Work.Plan))
+	}
+}

@@ -211,3 +211,38 @@ func TestABatchThatStopsSaysHowManyStepsWereAskedAndWhichDidNotRun(t *testing.T)
 		t.Errorf("the result does not say which steps did not run:\n%s", output.Text)
 	}
 }
+
+// TestHoldAndWaitStepsRunWithOptionalExpectationAndBounds proves real-time
+// key holds and timed waits ride in a batch with optional expectations, accept
+// duration_ms/ms aliases, infer hold/wait when method is omitted, and refuse
+// missing keys or out-of-bounds durations.
+func TestHoldAndWaitStepsRunWithOptionalExpectationAndBounds(t *testing.T) {
+	tool, _ := newTool(t)
+
+	output, err := run(t, tool, map[string]any{
+		"intent": "accelerate and climb on canvas",
+		"steps": []any{
+			map[string]any{"method": "hold", "key": "Shift", "duration_ms": 1200},
+			map[string]any{"method": "wait", "ms": 500},
+			map[string]any{"key": "ArrowDown", "duration_ms": 800},
+			map[string]any{"duration_ms": 300},
+		},
+	})
+	if err != nil {
+		t.Fatalf("hold/wait batch failed: %v", err)
+	}
+	if strings.Count(output.Text, "what was expected happened") != 4 {
+		t.Errorf("expected all 4 hold/wait steps to pass:\n%s", output.Text)
+	}
+
+	for _, broken := range []map[string]any{
+		{"method": "hold", "duration_ms": 300},
+		{"method": "hold", "key": "w", "duration_ms": browseract.MinHoldMS - 1},
+		{"method": "hold", "key": "w", "duration_ms": browseract.MaxHoldMS + 1},
+		{"method": "wait", "duration_ms": browseract.MaxHoldMS + 1},
+	} {
+		if _, err := run(t, tool, map[string]any{"intent": "bad hold or wait", "steps": []any{broken}}); err == nil {
+			t.Errorf("broken step %v was not refused", broken)
+		}
+	}
+}

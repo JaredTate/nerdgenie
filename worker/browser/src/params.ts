@@ -15,8 +15,10 @@
 import { wrongParameters } from "./errors.js";
 import {
   MAX_ACT_STEPS,
+  MAX_HOLD_MS,
   MAX_SCROLL_STEPS,
   MAX_TYPE_CHARS,
+  MIN_HOLD_MS,
   MIN_SCROLL_STEPS,
   MAX_ASK_CHARS,
 } from "./limits.js";
@@ -168,6 +170,33 @@ function checkScroll(params: Record<string, unknown>): void {
   checkExpectation(params, "scroll");
 }
 
+function checkDurationMs(params: Record<string, unknown>, method: string): void {
+  const duration = params["durationMs"];
+  if (duration !== undefined) {
+    const isInRange =
+      typeof duration === "number" &&
+      Number.isInteger(duration) &&
+      duration >= MIN_HOLD_MS &&
+      duration <= MAX_HOLD_MS;
+    if (!isInRange) {
+      throw wrongParameters(
+        `The ${method} method takes a durationMs from ${MIN_HOLD_MS} to ${MAX_HOLD_MS} milliseconds, and this was ${describeValue(duration)}.`,
+      );
+    }
+  }
+}
+
+function checkHold(params: Record<string, unknown>): void {
+  requiredText(params, "key", 'The hold method needs a key, such as "w" or "ArrowUp".');
+  checkDurationMs(params, "hold");
+  checkExpectation(params, "hold");
+}
+
+function checkWait(params: Record<string, unknown>): void {
+  checkDurationMs(params, "wait");
+  checkExpectation(params, "wait");
+}
+
 /** Check one step of an act batch, and say which step went wrong. */
 function checkActStep(step: unknown, position: number): void {
   const place = `Step ${position} of the act method`;
@@ -178,11 +207,17 @@ function checkActStep(step: unknown, position: number): void {
   const method = fields["method"];
   if (!STEP_METHOD_NAMES.includes(method as StepMethodName)) {
     throw wrongParameters(
-      `${place} used the method ${describeValue(method)}, and a step may only be click, type, press, or scroll.`,
+      `${place} used the method ${describeValue(method)}, and a step may only be click, type, press, scroll, hold, or wait.`,
     );
   }
   try {
-    checkParams(method as MethodName, fields);
+    if (method === "hold") {
+      checkHold(fields);
+    } else if (method === "wait") {
+      checkWait(fields);
+    } else {
+      checkParams(method as MethodName, fields);
+    }
   } catch (thrown) {
     const complaint = thrown instanceof Error ? thrown.message : String(thrown);
     throw wrongParameters(`${place}: ${complaint}`);

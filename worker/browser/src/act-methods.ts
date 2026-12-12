@@ -13,14 +13,16 @@ import {
   clickAgainAtItsPlace,
   clickAtPoint,
   clickTarget,
+  holdKey,
   pressOneKey,
   scrollInSteps,
   targetOf,
   typeIntoTarget,
+  waitOnPage,
 } from "./actions.js";
 import { buildDiff } from "./diff.js";
 import { somethingChanged, type AimedAt } from "./expectation.js";
-import { DEFAULT_SCROLL_STEPS, LATE_REACTION_MS } from "./limits.js";
+import { DEFAULT_HOLD_MS, DEFAULT_SCROLL_STEPS, LATE_REACTION_MS } from "./limits.js";
 import { couldNotBeRead, wrongParameters, WorkerError } from "./errors.js";
 import { SETTLE_LIMIT_MS } from "./limits.js";
 import type { Point } from "./pacing.js";
@@ -96,6 +98,7 @@ export async function actAndAssert(
   expectation: string,
   work: (page: Page, before: Snapshot) => Promise<AimedAt | undefined>,
   against?: Snapshot,
+  allowNoChange?: boolean,
 ): Promise<Diff> {
   const page = session.currentPage();
   session.beginAction();
@@ -121,6 +124,7 @@ export async function actAndAssert(
     wall: reading.wall,
     settled,
     aimedAt: aimedAt ?? null,
+    ...(allowNoChange ? { allowNoChange: true } : {}),
   });
 }
 
@@ -407,6 +411,37 @@ export async function dialogMethod(
     }
     return undefined;
   });
+}
+
+/** Hold one key down for durationMs, then release it. */
+export async function holdMethod(session: Session, params: Record<string, unknown>): Promise<Diff> {
+  const key = String(params["key"]);
+  const durationMs = typeof params["durationMs"] === "number" ? params["durationMs"] : DEFAULT_HOLD_MS;
+  return actAndAssert(
+    session,
+    String(params["expectation"] ?? ""),
+    async (page) => {
+      await holdKey(session, page, key, durationMs);
+      return undefined;
+    },
+    undefined,
+    true,
+  );
+}
+
+/** Pause for durationMs so real-time animations or physics can advance. */
+export async function waitMethod(session: Session, params: Record<string, unknown>): Promise<Diff> {
+  const durationMs = typeof params["durationMs"] === "number" ? params["durationMs"] : DEFAULT_HOLD_MS;
+  return actAndAssert(
+    session,
+    String(params["expectation"] ?? ""),
+    async () => {
+      await waitOnPage(durationMs);
+      return undefined;
+    },
+    undefined,
+    true,
+  );
 }
 
 /** Scroll the page in steps. */

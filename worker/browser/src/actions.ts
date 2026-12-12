@@ -174,6 +174,31 @@ export async function pressOneKey(session: Session, page: Page, key: string): Pr
   await wait(pauseMs(session.pacing, session.chance));
 }
 
+/**
+ * Hold one key down for a real-time stretch, always releasing it on the way out.
+ * Games, simulators, and canvas animations read held keys over many animation
+ * frames, which a single instant press cannot drive.
+ */
+export async function holdKey(
+  session: Session,
+  page: Page,
+  key: string,
+  durationMs: number,
+): Promise<void> {
+  await page.keyboard.down(key);
+  try {
+    await wait(durationMs);
+  } finally {
+    await page.keyboard.up(key).catch(() => {});
+  }
+  await wait(pauseMs(session.pacing, session.chance));
+}
+
+/** Wait on the page for animations, physics, or timed state changes to play out. */
+export async function waitOnPage(durationMs: number): Promise<void> {
+  await wait(durationMs);
+}
+
 /** Scroll the page in steps, the way a person turns a wheel. */
 export async function scrollInSteps(
   session: Session,

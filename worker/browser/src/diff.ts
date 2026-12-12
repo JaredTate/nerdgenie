@@ -119,6 +119,11 @@ export interface DiffInput {
    * element at all, such as a key press or a scroll.
    */
   aimedAt?: AimedAt | null;
+  /**
+   * When true and expectation is empty, a step whose action changes canvas or
+   * animation state without mutating the DOM outline still counts as met.
+   */
+  allowNoChange?: boolean;
 }
 
 /**
@@ -129,13 +134,15 @@ export interface DiffInput {
 export function buildDiff(input: DiffInput): Diff {
   const change = changeBetween(input.before, input.after, input.newTab, input.aimedAt ?? null);
   const verdict =
-    input.wall === null
-      ? judge(input.expectation, change)
-      : {
+    input.wall !== null
+      ? {
           expectationMet: false,
           seen: `the browser hit a ${input.wall.kind} wall: ${input.wall.detail}`,
           under: "",
-        };
+        }
+      : input.allowNoChange && input.expectation.trim() === ""
+        ? { expectationMet: true, seen: "" }
+        : judge(input.expectation, change);
   // A page that never came to rest is worth saying out loud whatever the verdict,
   // because it changes what the answer is worth: it is the page as it stood, not
   // the page as it ended up.

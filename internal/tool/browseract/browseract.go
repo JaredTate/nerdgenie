@@ -27,9 +27,19 @@ const (
 	MethodPress = "press"
 	// MethodScroll scrolls the page.
 	MethodScroll = "scroll"
+	// MethodHold holds one key down for a real-time stretch, then releases it.
+	MethodHold = "hold"
+	// MethodWait pauses for a real-time stretch so animations or physics advance.
+	MethodWait = "wait"
 	// MaxScrollAmount is the most steps one scroll may ask for, because a
 	// page is read a screen at a time and a longer scroll is a loop.
 	MaxScrollAmount = 20
+	// MinHoldMS is the shortest hold or wait step, in milliseconds.
+	MinHoldMS = 50
+	// MaxHoldMS is the longest hold or wait step, in milliseconds.
+	MaxHoldMS = 5000
+	// DefaultHoldMS is how long a hold or wait step lasts when no duration is written.
+	DefaultHoldMS = 500
 )
 
 // Settings is what the browser act tool needs to do its work.
@@ -54,6 +64,11 @@ type writtenStep struct {
 	// Amount is how many steps to scroll, when the method is scroll; one
 	// when it is left out.
 	Amount int
+	// DurationMS is how many milliseconds to hold a key or wait, when the
+	// method is hold or wait.
+	DurationMS int
+	// WroteDuration says the step named a duration at all.
+	WroteDuration bool
 	// Expectation says what should happen because of this step.
 	Expectation string
 	// WroteExpectation says the step said what should happen at all.
@@ -89,7 +104,7 @@ func (tool *Tool) Spec() contract.ToolSpec {
 			"A sequence of moves or a form is one call, not one call per click.",
 		Fields: []contract.ToolField{
 			{Name: "intent", Type: "string", Description: "What the whole batch is for, in one line.", Required: true},
-			{Name: "steps", Type: "array", Description: "The steps in order, each with a method (click, type, press, or scroll), what it acts on (an element, or x and y for a click at a point), and an expectation.", Required: true},
+			{Name: "steps", Type: "array", Description: "The steps in order, each with a method (click, type, press, scroll, hold, or wait), what it acts on (element or x/y for click, key and optional duration_ms 50-5000 for hold, optional duration_ms for wait), and an expectation (optional for hold/wait).", Required: true},
 		},
 		Classes: []contract.PermissionClass{contract.ClassNetwork, contract.ClassExecute},
 	}
@@ -142,6 +157,7 @@ var (
 	keyNames       = []string{"key", "keys", "key_name", "text", "press"}
 	directionNames = []string{"direction", "way", "towards"}
 	amountNames    = []string{"amount", "steps_to_scroll", "how_far", "count"}
+	durationNames  = []string{"duration_ms", "durationMs", "duration", "ms"}
 	textNames      = []string{"text", "value", "content", "input", "to_type"}
 	methodNames    = []string{"method", "action", "kind", "do"}
 )
@@ -186,6 +202,7 @@ func readWrittenSteps(items []json.RawMessage) ([]writtenStep, error) {
 		step.Target = browserclick.ReadTarget(fields)
 		step.Text, _ = fields.Text(textNames...)
 		step.Key, _ = fields.Text(keyNames...)
+		step.DurationMS, step.WroteDuration = fields.Number(durationNames...)
 		if step.Method == "" {
 			step.Method = theMethodItCarries(step)
 		}
@@ -207,12 +224,16 @@ func readWrittenSteps(items []json.RawMessage) ([]writtenStep, error) {
 // twice. A step with nothing to go on keeps no method and is refused as now.
 func theMethodItCarries(step writtenStep) string {
 	switch {
+	case strings.TrimSpace(step.Key) != "" && step.WroteDuration:
+		return MethodHold
 	case strings.TrimSpace(step.Key) != "":
 		return MethodPress
 	case step.Text != "":
 		return MethodType
 	case strings.TrimSpace(step.Target.Element) != "" || step.Target.WroteAcross || step.Target.WroteDown:
 		return MethodClick
+	case step.WroteDuration:
+		return MethodWait
 	}
 	return ""
 }
@@ -246,6 +267,13 @@ func actStep(step writtenStep) contract.ActStep {
 		Direction: contract.ScrollDirection(loose.Action(step.Direction)), Amount: max(step.Amount, 1),
 		Expectation: step.Expectation,
 	}
+	if step.Method == MethodHold || step.Method == MethodWait {
+		duration := step.DurationMS
+		if duration == 0 {
+			duration = DefaultHoldMS
+		}
+		built.DurationMS = duration
+	}
 	if step.Method == MethodClick && step.Target.AtPoint() {
 		across, down := step.Target.Across, step.Target.Down
 		built.Across, built.Down = &across, &down
@@ -272,12 +300,37 @@ func checkStep(at int, step writtenStep) error {
 		if err := checkScroll(step); err != nil {
 			return fmt.Errorf("step %d cannot scroll the page: %w", at+1, err)
 		}
+	case MethodHold:
+		if strings.TrimSpace(step.Key) == "" {
+			return fmt.Errorf("step %d names no key to hold, so write one such as w or ArrowUp", at+1)
+		}
+		if err := checkDuration(step); err != nil {
+			return fmt.Errorf("step %d cannot hold the key: %w", at+1, err)
+		}
+		return nil
+	case MethodWait:
+		if err := checkDuration(step); err != nil {
+			return fmt.Errorf("step %d cannot wait on the page: %w", at+1, err)
+		}
+		return nil
 	default:
-		return fmt.Errorf("step %d asks for %q, which is not a method this tool knows, so use click, type, press, or scroll",
+		return fmt.Errorf("step %d asks for %q, which is not a method this tool knows, so use click, type, press, scroll, hold, or wait",
 			at+1, step.Method)
 	}
 	if err := browserclick.NeedExpectation(step.Fields, step.Expectation, step.WroteExpectation); err != nil {
 		return fmt.Errorf("the batch cannot run step %d: %w", at+1, err)
+	}
+	return nil
+}
+
+// checkDuration holds the bounds a hold or wait step must satisfy when a
+// duration is written.
+func checkDuration(step writtenStep) error {
+	if !step.WroteDuration {
+		return nil
+	}
+	if step.DurationMS < MinHoldMS || step.DurationMS > MaxHoldMS {
+		return fmt.Errorf("duration_ms is %d and must be between %d and %d milliseconds", step.DurationMS, MinHoldMS, MaxHoldMS)
 	}
 	return nil
 }

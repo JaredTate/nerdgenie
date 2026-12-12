@@ -159,7 +159,22 @@ describe("checking the parameters of each method", () => {
     [
       "act with a step whose method cannot be batched",
       '{"jsonrpc":"2.0","id":7,"method":"act","params":{"steps":[{"method":"open","url":"https://example.com/"}]}}',
-      'Step 1 of the act method used the method "open", and a step may only be click, type, press, or scroll.',
+      'Step 1 of the act method used the method "open", and a step may only be click, type, press, scroll, hold, or wait.',
+    ],
+    [
+      "act with a hold step missing its key",
+      '{"jsonrpc":"2.0","id":7,"method":"act","params":{"steps":[{"method":"hold","durationMs":300}]}}',
+      'Step 1 of the act method: The hold method needs a key, such as "w" or "ArrowUp".',
+    ],
+    [
+      "act with a hold step whose durationMs is past the cap",
+      '{"jsonrpc":"2.0","id":7,"method":"act","params":{"steps":[{"method":"hold","key":"w","durationMs":9999}]}}',
+      "Step 1 of the act method: The hold method takes a durationMs from 50 to 5000 milliseconds, and this was 9999.",
+    ],
+    [
+      "act with a wait step whose durationMs is below the floor",
+      '{"jsonrpc":"2.0","id":7,"method":"act","params":{"steps":[{"method":"wait","durationMs":10}]}}',
+      "Step 1 of the act method: The wait method takes a durationMs from 50 to 5000 milliseconds, and this was 10.",
     ],
     [
       "act with a step that is missing its own parameters",
@@ -208,9 +223,9 @@ describe("checking the parameters of each method", () => {
     });
   }
 
-  it("accepts a full act batch", () => {
+  it("accepts a full act batch including hold and wait steps", () => {
     const parsed = parseLine(
-      '{"jsonrpc":"2.0","id":7,"method":"act","params":{"steps":[{"method":"click","ref":"e3","expectation":"the box takes focus"},{"method":"type","ref":"e3","text":"Nine years of DigiByte."}]}}',
+      '{"jsonrpc":"2.0","id":7,"method":"act","params":{"steps":[{"method":"click","ref":"e3","expectation":"the box takes focus"},{"method":"type","ref":"e3","text":"Nine years of DigiByte."},{"method":"hold","key":"w","durationMs":400},{"method":"wait","durationMs":250}]}}',
     );
     expect(parsed.kind).toBe("request");
   });

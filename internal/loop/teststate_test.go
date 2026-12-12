@@ -205,3 +205,23 @@ func TestUnderTheProjectFolderLeavesBareAskAlone(t *testing.T) {
 		t.Errorf("underTheProjectFolder rewrote ask heading to %q, want ask Engineering", got)
 	}
 }
+
+// TestBrowserPageErrorsPersistInSituationUntilCleared proves runtime console
+// or script errors stay visible in pageErrorFact across screenshots and actions
+// and clear once a clean reload/read reports no page errors.
+func TestBrowserPageErrorsPersistInSituationUntilCleared(t *testing.T) {
+	running := &run{}
+	running.noteTheBrowserResult("Flight Simulator\nhttp://127.0.0.1:8092\npage errors:\n- script error: WebGL context lost\n- script http://127.0.0.1:8092/app.js answered 404\n")
+	want := "browser error: script error: WebGL context lost (+1 more)"
+	if running.pageErrorFact != want {
+		t.Fatalf("pageErrorFact = %q, want %q", running.pageErrorFact, want)
+	}
+	running.noteTheBrowserResult("the picture is saved at /tmp/screenshot-1.png")
+	if running.pageErrorFact != want {
+		t.Errorf("screenshot cleared pageErrorFact: got %q", running.pageErrorFact)
+	}
+	running.noteTheBrowserResult("Flight Simulator\nhttp://127.0.0.1:8092\nno elements\n")
+	if running.pageErrorFact != "" {
+		t.Errorf("clean page reload did not clear pageErrorFact: got %q", running.pageErrorFact)
+	}
+}

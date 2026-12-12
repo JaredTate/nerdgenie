@@ -289,7 +289,7 @@ footer{margin-top:56px;padding-top:18px;border-top:1px solid var(--line);font-fa
   </section>
 
   <section id="shipped">
-    <h2>6. All 20 General TDD Harness Fixes Shipped</h2>
+    <h2>6. All 30 General TDD Harness Fixes Shipped</h2>
     <div class="grid3">
       <div class="card">
         <h4>Phase 1: Qwen4 &amp; Continuity (<code>10743b0c</code>, <code>6612827e</code>)</h4>
@@ -326,11 +326,22 @@ footer{margin-top:56px;padding-top:18px;border-top:1px solid var(--line);font-fa
           <li><code>howItWent</code> marks unstarted commands and missed expectations as <code>it failed</code> instead of <code>it worked</code></li>
         </ul>
       </div>
+      <div class="card">
+        <h4>Phases 4&ndash;7: Browser Use, Anti-Loop &amp; Speed</h4>
+        <ul>
+          <li><strong>Real-time <code>hold</code> &amp; <code>wait</code> steps</strong> in <code>browser_act</code> (50&ndash;5000ms, safe key release, optional expectation for canvas/WebGL batches; 357/357 Vitest tests pass)</li>
+          <li><strong>Critical visual QA prompt</strong> on every new <code>browser_screenshot</code> to catch clipping, floating parts, and layout defects</li>
+          <li><strong>Persistent <code>browser error:</code></strong> line in Situation until fixed and reloaded clean</li>
+          <li><strong>Single-call <code>task</code> setup</strong> (optional <code>operation</code> + <code>"setup"</code> alias, JSON/multiline <code>text</code> lists)</li>
+          <li><strong>Adaptive <code>ThinkMedium</code> cap</strong> on tools-off reviews, architecture sections, and stall rethinks</li>
+          <li><strong>Stronger anti-looping:</strong> <code>samewall.go</code> catches repeated non-test tool errors even when arguments vary; <code>chrome.ts</code> kills child on failed CDP attach; Task 1 done-checks resolve newly created project folders; bare <code>read ask</code> and multi-term <code>contains X and Y</code> supported</li>
+        </ul>
+      </div>
     </div>
   </section>
 
   <footer>
-    Antigravity &middot; Repo: <code>/home/jared/Code/coeus</code> &middot; Binary: <code>bin/nerdgenie</code> (<code>d9b004f856f3</code>) &middot; Active: Single-GPU SC117 (<code>127.0.0.1:19091</code>) running Flight Simulator
+    Antigravity &middot; Repo: <code>/home/jared/Code/coeus</code> &middot; Binary: <code>bin/nerdgenie</code> + <code>bin/workers/browser</code> &middot; Active: Single-GPU SC117 (<code>127.0.0.1:19091</code>) running Flight Simulator
   </footer>
 </div>
 <script>

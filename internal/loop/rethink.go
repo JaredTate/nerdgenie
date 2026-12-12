@@ -260,6 +260,7 @@ func (theLoop *Loop) askForARethink(ctx context.Context, background string, ques
 	if err != nil {
 		return ""
 	}
+	request.Think = theLoop.toolsOffThink()
 	reply, err := theLoop.options.Model.Send(ctx, request, nil)
 	if err != nil {
 		return ""

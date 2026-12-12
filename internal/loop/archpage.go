@@ -280,6 +280,17 @@ func cutAtWords(body string, most int) (string, bool) {
 	return kept, true
 }
 
+// toolsOffThink caps reasoning effort for short bookkeeping calls (reviews,
+// architecture sections, and stall rethinks) at medium while honoring any
+// lower level the user chose for the session.
+func (theLoop *Loop) toolsOffThink() contract.Think {
+	chosen := theLoop.thinkFor(theLoop.options.Model.Name())
+	if chosen == contract.ThinkOff || chosen == contract.ThinkLow {
+		return chosen
+	}
+	return contract.ThinkMedium
+}
+
 // askWithTheToolsOff makes one call with the tools off over the record and
 // returns the reply's text, or nothing when the model could not be asked.
 func (theLoop *Loop) askWithTheToolsOff(ctx context.Context, background string, question string) string {
@@ -294,6 +305,7 @@ func (theLoop *Loop) askWithTheToolsOff(ctx context.Context, background string, 
 	if err != nil {
 		return ""
 	}
+	request.Think = theLoop.toolsOffThink()
 	reply, err := theLoop.options.Model.Send(ctx, request, nil)
 	if err != nil {
 		return ""

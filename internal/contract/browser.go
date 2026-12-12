@@ -187,6 +187,9 @@ type ActStep struct {
 	Direction ScrollDirection `json:"direction,omitempty"`
 	// Amount is how many steps to scroll, when the method is "scroll".
 	Amount int `json:"amount,omitempty"`
+	// DurationMS is how many milliseconds to hold a key or wait, when the
+	// method is "hold" or "wait".
+	DurationMS int `json:"durationMs,omitempty"`
 	// Expectation is what the model expects to happen, in plain words.
 	Expectation string `json:"expectation"`
 }

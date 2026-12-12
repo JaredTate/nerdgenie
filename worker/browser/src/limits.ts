@@ -53,6 +53,11 @@ export const MIN_SCROLL_STEPS = 1;
 export const MAX_SCROLL_STEPS = 10;
 export const DEFAULT_SCROLL_STEPS = 3;
 
+/** The range of milliseconds a hold or wait step accepts, and what it uses when none is given. */
+export const MIN_HOLD_MS = 50;
+export const MAX_HOLD_MS = 5_000;
+export const DEFAULT_HOLD_MS = 500;
+
 /** The most tabs the tabs method will list. */
 export const MAX_TABS = 50;
 

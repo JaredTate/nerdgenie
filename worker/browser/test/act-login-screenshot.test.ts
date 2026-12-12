@@ -105,6 +105,33 @@ describe("running a short batch of steps", () => {
     expect(refused.message).toContain("Step 1");
     expect(refused.message).toContain("sideways");
   });
+
+  it("holds a key down for durationMs, releases it, and lets wait steps keep a batch moving", async () => {
+    await worker.result("open", { url: site.page("no-change-on-click.html") });
+    await worker.result("read", {
+      ask: "(() => { window.__holdLog = []; window.addEventListener('keydown', e => { if (!e.repeat) window.__holdLog.push(['down', e.key, performance.now()]); }); window.addEventListener('keyup', e => window.__holdLog.push(['up', e.key, performance.now()])); return 'ok'; })()",
+    });
+
+    const result = await worker.result("act", {
+      steps: [
+        { method: "hold", key: "w", durationMs: 200 },
+        { method: "wait", durationMs: 120 },
+      ],
+    });
+    const diffs = result["diffs"] as Diff[];
+    expect(diffs).toHaveLength(2);
+    expect(diffs[0]?.expectationMet).toBe(true);
+    expect(diffs[1]?.expectationMet).toBe(true);
+
+    const read = await worker.result("read", { ask: "window.__holdLog" });
+    const log = JSON.parse(String(read["answer"])) as Array<[string, string, number]>;
+    expect(log).toHaveLength(2);
+    expect(log[0]?.[0]).toBe("down");
+    expect(log[0]?.[1]).toBe("w");
+    expect(log[1]?.[0]).toBe("up");
+    expect(log[1]?.[1]).toBe("w");
+    expect((log[1]?.[2] ?? 0) - (log[0]?.[2] ?? 0)).toBeGreaterThanOrEqual(150);
+  });
 });
 
 describe("filling in a login from the vault", () => {

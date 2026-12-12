@@ -118,6 +118,8 @@ func operationOf(asked input) (string, error) {
 // theOperations are the seven this tool knows, under the plain name each is
 // found by however the model spelled it.
 var theOperations = map[string]string{
+	"setup":     operationSections,
+	"init":      operationSections,
 	"why":       OperationWhy,
 	"donewhen":  OperationDoneWhen,
 	"stopwhen":  OperationStopWhen,
@@ -144,6 +146,9 @@ func plainName(operation string) string {
 		}
 		return unicode.ToLower(letter)
 	}, strings.TrimSpace(operation))
+	if _, exact := theOperations[letters]; exact {
+		return letters
+	}
 	for _, word := range theWordsInFront {
 		if rest := strings.TrimPrefix(letters, word); rest != letters && rest != "" {
 			return rest

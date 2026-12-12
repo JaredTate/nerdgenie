@@ -292,41 +292,6 @@ func (worker *FakeBrowserWorker) Scroll(_ context.Context, _ contract.ScrollDire
 	return worker.actAndSettle("", expectation, "")
 }
 
-// Act runs a batch of steps and stops at the first one that fails.
-func (worker *FakeBrowserWorker) Act(ctx context.Context, steps []contract.ActStep) ([]contract.Diff, error) {
-	diffs := []contract.Diff{}
-	for _, step := range steps {
-		diff, err := worker.oneStep(ctx, step)
-		if err != nil {
-			return diffs, err
-		}
-		diffs = append(diffs, diff)
-		if !diff.ExpectationMet {
-			return diffs, nil
-		}
-	}
-	return diffs, nil
-}
-
-// oneStep runs one step of a batch.
-func (worker *FakeBrowserWorker) oneStep(ctx context.Context, step contract.ActStep) (contract.Diff, error) {
-	switch step.Method {
-	case "click":
-		if step.Across != nil && step.Down != nil {
-			return worker.ClickAt(ctx, *step.Across, *step.Down, step.Expectation)
-		}
-		return worker.Click(ctx, step.Ref, step.Expectation)
-	case "type":
-		return worker.Type(ctx, step.Ref, step.Text, step.Expectation)
-	case "press":
-		return worker.Press(ctx, step.Key, step.Expectation)
-	case "scroll":
-		return worker.Scroll(ctx, step.Direction, step.Amount, step.Expectation)
-	default:
-		return contract.Diff{}, fmt.Errorf("the batch asked for the method %q, so use click, type, press, or scroll", step.Method)
-	}
-}
-
 // Tabs lists, switches, or closes tabs, and always returns the list afterwards.
 func (worker *FakeBrowserWorker) Tabs(_ context.Context, action contract.TabAction, tabID string) ([]contract.Tab, error) {
 	worker.guard.Lock()

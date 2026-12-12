@@ -49,6 +49,9 @@ func (running *run) writeSituation(ctx context.Context) error {
 	if running.browserFact != "" {
 		facts = append(facts, cutToALine(running.browserFact))
 	}
+	if running.pageErrorFact != "" {
+		facts = append(facts, cutToALine(running.pageErrorFact))
+	}
 	facts = append(facts, "files changed in this task: "+running.filesLine(ctx))
 	if running.commandFact != "" {
 		facts = append(facts, cutToALine(running.commandFact))
@@ -92,6 +95,41 @@ func (running *run) noteTheBrowserResult(text string) {
 	if address != "" {
 		running.pageAddress = address
 	}
+	if summary := pageErrorSummaryIn(text); summary != "" {
+		running.pageErrorFact = "browser error: " + summary
+	} else if address != "" {
+		running.pageErrorFact = ""
+	}
+}
+
+// pageErrorSummaryIn reads the first browser console or script error line out
+// of a page snapshot result, plus a count of any additional errors, so runtime
+// page errors stay visible in the situation until fixed and reloaded clean.
+func pageErrorSummaryIn(text string) string {
+	_, rest, found := strings.Cut(text, "page errors:\n")
+	if !found {
+		return ""
+	}
+	first := ""
+	extra := 0
+	for _, line := range strings.Split(rest, "\n") {
+		item, isBullet := strings.CutPrefix(strings.TrimSpace(line), "- ")
+		if !isBullet {
+			break
+		}
+		if first == "" {
+			first = strings.TrimSpace(item)
+		} else {
+			extra++
+		}
+	}
+	if first == "" {
+		return ""
+	}
+	if extra > 0 {
+		return fmt.Sprintf("%s (+%d more)", first, extra)
+	}
+	return first
 }
 
 // isNonPageBrowserLine names browser tool status lines (like saved screenshot

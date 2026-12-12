@@ -117,7 +117,7 @@ func (tool *Tool) Spec() contract.ToolSpec {
 		Description: "Writes the task record: the why, the done list, the stop list, the plan, a decision with its reason, " +
 			"a failure with its cause, a result pinned to its done line, or a plan step marked done.",
 		Fields: []contract.ToolField{
-			{Name: "operation", Type: "string", Description: "One of why, done_when, stop_when, plan, decision, failure, pin_result, step_done; or stop_now, pin_evidence, unpin_evidence, which the harness answers at once.", Required: true},
+			{Name: "operation", Type: "string", Description: "Omit (or use \"setup\") to write why, done_when, stop_when, and plan together in one call; or one of why, done_when, stop_when, plan, decision, failure, pin_result, step_done; or stop_now, pin_evidence, unpin_evidence, which the harness answers at once."},
 			{Name: "why", Type: "string", Description: "The one line on why the user wants this, written once (the text field is taken for it too)."},
 			{Name: "done_when", Type: "array", Description: "The whole done list, at most five lines, each a plain string; its proof is pinned later with pin_result, once a result you hold proves it. A line only your answer to the user can prove is an object with text and the result \"reply\". More than five lines is a job."},
 			{Name: "stop_when", Type: "array", Description: "The whole stop list, one line each."},

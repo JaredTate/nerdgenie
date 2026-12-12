@@ -83,6 +83,9 @@ type run struct {
 	wall        sameWall
 	lastOrient  string
 	browserFact string
+	// pageErrorFact holds the first runtime browser console or script error
+	// seen on the active page until a clean reload or read clears it.
+	pageErrorFact string
 	// pageAddress is where the browser is, as its last result said, and is what
 	// a hung page's scripts are read from.
 	pageAddress string

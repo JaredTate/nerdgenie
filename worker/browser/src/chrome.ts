@@ -191,16 +191,18 @@ export async function launchChrome(options: LaunchOptions): Promise<RunningChrom
     keep.tail += `\ncould not start ${binary}: ${problem.message}`;
   });
 
-  let address: string;
+  let port: string;
+  let version: string;
+  let browser: Browser;
   try {
-    address = await waitForDevToolsAddress(child, keep);
+    const address = await waitForDevToolsAddress(child, keep);
+    port = new URL(address).port;
+    version = await readVersion(port);
+    browser = await chromium.connectOverCDP(address, { timeout: CHROME_READY_LIMIT_MS });
   } catch (problem) {
     child.kill("SIGKILL");
     throw problem;
   }
-  const port = new URL(address).port;
-  const version = await readVersion(port);
-  const browser = await chromium.connectOverCDP(address, { timeout: CHROME_READY_LIMIT_MS });
   const context = browser.contexts()[0];
   if (context === undefined) {
     await stopChrome(child, browser, options.log);

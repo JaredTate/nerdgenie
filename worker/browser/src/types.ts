@@ -24,8 +24,8 @@ export const METHOD_NAMES = [
 
 export type MethodName = (typeof METHOD_NAMES)[number];
 
-/** The four methods that may appear as a step inside an act batch. */
-export const STEP_METHOD_NAMES = ["click", "type", "press", "scroll"] as const;
+/** The six methods that may appear as a step inside an act batch. */
+export const STEP_METHOD_NAMES = ["click", "type", "press", "scroll", "hold", "wait"] as const;
 
 export type StepMethodName = (typeof STEP_METHOD_NAMES)[number];
 
@@ -183,6 +183,7 @@ export interface ActStep {
   key?: string;
   direction?: "up" | "down";
   amount?: number;
+  durationMs?: number;
   expectation?: string;
 }
 

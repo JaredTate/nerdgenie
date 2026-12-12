@@ -177,3 +177,20 @@ func TestHowItWentRecognisesUnstartedCommandsAndFailedExpectations(t *testing.T)
 		}
 	}
 }
+
+// TestInTheProjectFolderFallsBackToChangedFilesBeforeFolderIsLearned proves a
+// Task 1 done-check like "[tests pass: npm test]" runs inside the newly created
+// project folder rather than the daemon's own working directory.
+func TestInTheProjectFolderFallsBackToChangedFilesBeforeFolderIsLearned(t *testing.T) {
+	running := &run{
+		filesChanged: []string{
+			"/tmp/Desktop/Flight Simulator/package.json",
+			"/tmp/Desktop/Flight Simulator/test/smoke.test.js",
+		},
+	}
+	got := running.inTheProjectFolder("npm test")
+	want := "cd '/tmp/Desktop/Flight Simulator' && npm test"
+	if got != want {
+		t.Errorf("inTheProjectFolder = %q, want %q", got, want)
+	}
+}

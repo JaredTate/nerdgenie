@@ -41,10 +41,14 @@ func (running *run) folder() string {
 // inTheProjectFolder wraps a check's command so it runs in the project folder
 // when the task has one, the way the model itself changes folder first.
 func (running *run) inTheProjectFolder(command string) string {
-	if running.projectFolder == "" {
+	folder := running.projectFolder
+	if folder == "" {
+		folder = theFolderTheFilesShare(running.filesChanged)
+	}
+	if folder == "" {
 		return command
 	}
-	return "cd '" + strings.ReplaceAll(running.projectFolder, "'", `'\''`) + "' && " + command
+	return "cd '" + strings.ReplaceAll(folder, "'", `'\''`) + "' && " + command
 }
 
 // folderOfTheJob is where a finished job's documents go: its project folder

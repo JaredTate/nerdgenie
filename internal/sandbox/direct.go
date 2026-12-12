@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"syscall"
 
 	"github.com/JaredTate/nerdgenie/internal/contract"
@@ -85,7 +86,7 @@ func (direct *Direct) Run(ctx context.Context, command contract.SandboxCommand) 
 	standardOutput := &cappedWriter{limit: direct.outputCap}
 	standardError := &cappedWriter{limit: direct.outputCap}
 	started := exec.Command(command.Program, command.Arguments...)
-	started.Dir = command.WorkingDirectory
+	started.Dir = existingWorkingDirectory(command.WorkingDirectory)
 	started.Env = append(os.Environ(), command.Environment...)
 	started.Stdin = bytes.NewReader(command.StandardInput)
 	started.Stdout = standardOutput
@@ -114,4 +115,24 @@ func directResult(ctx context.Context, started *exec.Cmd, standardOutput *capped
 		ExitCode:       exitCodeOf(started),
 		TimedOut:       timedOut,
 	}, nil
+}
+
+// existingWorkingDirectory returns folder when it exists as a directory, or
+// walks up to the nearest existing parent directory so starting a shell before
+// a new project folder has been created does not fail with ENOENT on /bin/bash.
+func existingWorkingDirectory(folder string) string {
+	if folder == "" {
+		return ""
+	}
+	current := filepath.Clean(folder)
+	for {
+		if info, err := os.Stat(current); err == nil && info.IsDir() {
+			return current
+		}
+		parent := filepath.Dir(current)
+		if parent == current {
+			return ""
+		}
+		current = parent
+	}
 }

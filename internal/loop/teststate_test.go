@@ -163,3 +163,17 @@ func TestBrowserScreenshotAndBatchStepDoNotOverwritePageTitle(t *testing.T) {
 		t.Errorf("new page did not update browserFact, got %q", running.browserFact)
 	}
 }
+
+// TestHowItWentRecognisesUnstartedCommandsAndFailedExpectations proves shell
+// outputs that could not run or missed their expectation are never recorded as
+// "it worked".
+func TestHowItWentRecognisesUnstartedCommandsAndFailedExpectations(t *testing.T) {
+	for _, text := range []string{
+		"the command could not be run: fork/exec /bin/bash: no such file or directory",
+		"not as expected: expected contains 200, got empty output",
+	} {
+		if got := howItWent(text, false); got != "it failed" {
+			t.Errorf("howItWent(%q, false) = %q, want it failed", text, got)
+		}
+	}
+}

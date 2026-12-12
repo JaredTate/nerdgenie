@@ -194,3 +194,26 @@ func whereTheTemporaryFolderReallyIs(t *testing.T, folder string) string {
 	}
 	return resolved
 }
+
+// TestAMissingWorkingDirectoryFallsBackToNearestExistingParent proves a brand
+// new project folder that has not been created yet does not make /bin/bash fail
+// with "fork/exec /bin/bash: no such file or directory".
+func TestAMissingWorkingDirectoryFallsBackToNearestExistingParent(t *testing.T) {
+	parent := t.TempDir()
+	missing := filepath.Join(parent, "not-created-yet", "nested")
+	runner := NewDirect(Settings{})
+
+	result, err := runner.Run(context.Background(), contract.SandboxCommand{
+		Program:          theShell,
+		Arguments:        []string{"-c", "pwd"},
+		WorkingDirectory: missing,
+	})
+	if err != nil {
+		t.Fatalf("running in a not-yet-created working directory failed: %v", err)
+	}
+	got := strings.TrimSpace(string(result.StandardOutput))
+	want := whereTheTemporaryFolderReallyIs(t, parent)
+	if got != want {
+		t.Errorf("command ran in %q, want nearest existing parent %q", got, want)
+	}
+}

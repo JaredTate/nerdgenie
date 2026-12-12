@@ -241,7 +241,8 @@ func howItWent(text string, failed bool) string {
 	if code, found := exitCodeIn(text); found {
 		return "exit " + code
 	}
-	if failed {
+	trimmed := strings.TrimSpace(text)
+	if failed || strings.HasPrefix(trimmed, "the command could not be run:") || strings.HasPrefix(trimmed, "not as expected:") {
 		return "it failed"
 	}
 	return "it worked"

@@ -87,15 +87,16 @@ type openAIChunk struct {
 
 // openAIReply is the reply as it is being built from the stream.
 type openAIReply struct {
-	modelName string
-	onDelta   func(delta string)
-	unseen    func(characters int)
-	text      bytes.Buffer
-	calls     map[int]*toolCallBuild
-	order     []int
-	usage     contract.Usage
-	finish    string
-	sawFinish bool
+	modelName       string
+	onDelta         func(delta string)
+	unseen          func(characters int)
+	text            bytes.Buffer
+	nextRepeatCheck int
+	calls           map[int]*toolCallBuild
+	order           []int
+	usage           contract.Usage
+	finish          string
+	sawFinish       bool
 }
 
 // readOpenAIStream reads one whole answer, turning a call the stall watch cut
@@ -156,8 +157,17 @@ func (building *openAIReply) take(chunk openAIChunk) (bool, error) {
 			building.finish = choice.FinishReason
 			building.sawFinish = true
 		}
-		if kept := addText(&building.text, choice.Delta.Content); kept != "" && building.onDelta != nil {
-			building.onDelta(kept)
+		if kept := addText(&building.text, choice.Delta.Content); kept != "" {
+			if building.onDelta != nil {
+				building.onDelta(kept)
+			}
+			if len(building.calls) == 0 && building.hasRepetitionLoop() {
+				return true, providerError{
+					modelName: building.modelName,
+					message:   "the model entered a verbatim repetition loop, so the stream was cut short",
+					retryable: true,
+				}
+			}
 		}
 		building.unseen(len(choice.Delta.ReasoningContent) + len(choice.Delta.Reasoning))
 		if err := building.addCalls(choice.Delta.ToolCalls); err != nil {
@@ -165,6 +175,48 @@ func (building *openAIReply) take(chunk openAIChunk) (bool, error) {
 		}
 	}
 	return false, nil
+}
+
+const (
+	repeatNeedleBytes  = 80
+	repeatWindowBytes  = 3200
+	repeatCountTrigger = 5
+	repeatCheckStride  = 160
+)
+
+// hasRepetitionLoop detects when a streaming prose reply gets stuck repeating
+// the same >=80-byte phrase at least five times within its recent tail. Simple
+// visual dividers (fewer than four distinct non-space characters) are ignored.
+func (building *openAIReply) hasRepetitionLoop() bool {
+	size := building.text.Len()
+	if size < repeatNeedleBytes*repeatCountTrigger || size < building.nextRepeatCheck {
+		return false
+	}
+	building.nextRepeatCheck = size + repeatCheckStride
+	raw := building.text.Bytes()
+	start := max(len(raw)-repeatWindowBytes, 0)
+	window := raw[start:]
+	needle := window[len(window)-repeatNeedleBytes:]
+	if !hasVariedText(needle) {
+		return false
+	}
+	return bytes.Count(window, needle) >= repeatCountTrigger
+}
+
+// hasVariedText reports whether slice holds at least four distinct non-space
+// bytes, so horizontal rules and blank padding never trip the repetition guard.
+func hasVariedText(slice []byte) bool {
+	seen := map[byte]bool{}
+	for _, value := range slice {
+		if value == ' ' || value == '\t' || value == '\n' || value == '\r' {
+			continue
+		}
+		seen[value] = true
+		if len(seen) >= 4 {
+			return true
+		}
+	}
+	return false
 }
 
 // addCalls adds the pieces of the tool calls one chunk carried.

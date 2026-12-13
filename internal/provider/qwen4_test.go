@@ -294,3 +294,84 @@ func TestOpenAIStripsReasoningEffortWhenServerListsNoSupportedLevels(t *testing.
 		})
 	}
 }
+
+// TestOpenAIStreamAbortsVerbatimRepetitionLoopAndRetries proves that if a
+// model falls into a verbatim text-repetition loop (as local models can at
+// long contexts), the stream reader cuts it short with a retryable error so
+// WithRetries retries cleanly instead of burning 16k tokens.
+func TestOpenAIStreamAbortsVerbatimRepetitionLoopAndRetries(t *testing.T) {
+	paragraph := "The two pictures are the diagnosis, and they read clearly: a chrome nose-gear strut dead ahead and a black wall across the middle. "
+	attempts := 0
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, incoming *http.Request) {
+		if incoming.URL.Path == "/props" {
+			writer.WriteHeader(http.StatusNotFound)
+			return
+		}
+		attempts++
+		writer.Header().Set("Content-Type", "text/event-stream")
+		if attempts == 1 {
+			for range 12 {
+				payload, _ := json.Marshal(paragraph)
+				fmt.Fprintf(writer, "data: {\"choices\":[{\"delta\":{\"content\":%s}}]}\n\n", payload)
+			}
+			fmt.Fprint(writer, "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"length\"}]}\n\ndata: [DONE]\n\n")
+			return
+		}
+		fmt.Fprint(writer, "data: {\"choices\":[{\"delta\":{\"content\":\"recovered cleanly\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+	}))
+	defer server.Close()
+
+	clock := newTestClock()
+	options, _ := testOptions(t, clock)
+	base, err := provider.New(contract.ModelAlias{
+		Name: contract.LocalModelAlias, Provider: contract.ProviderOpenAI,
+		BaseAddress: server.URL + "/v1", ModelName: "qwen4-35b-a3b", ContextLength: 131072,
+	}, options)
+	if err != nil {
+		t.Fatalf("creating provider failed: %v", err)
+	}
+	model := provider.WithRetries(base, options)
+	done := sendInBackground(model, requestWithEverything())
+	waitForSleeper(t, clock, 1)
+	clock.Advance(5 * time.Second)
+	got := waitForResult(t, done)
+	if got.err != nil {
+		t.Fatalf("Send failed after repetition retry: %v", got.err)
+	}
+	if got.reply.Text != "recovered cleanly" || attempts != 2 {
+		t.Errorf("got reply=%q attempts=%d, want recovered cleanly in 2 attempts", got.reply.Text, attempts)
+	}
+}
+
+// TestOpenAIStreamAllowsNormalProseAndRepeatedDividers proves the repetition
+// guard does not false-trigger on horizontal rules or normal long output.
+func TestOpenAIStreamAllowsNormalProseAndRepeatedDividers(t *testing.T) {
+	divider := strings.Repeat("-", 90) + "\n"
+	content := strings.Repeat(divider, 8) + "Final summary line with unique content."
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, incoming *http.Request) {
+		if incoming.URL.Path == "/props" {
+			writer.WriteHeader(http.StatusNotFound)
+			return
+		}
+		writer.Header().Set("Content-Type", "text/event-stream")
+		payload, _ := json.Marshal(content)
+		fmt.Fprintf(writer, "data: {\"choices\":[{\"delta\":{\"content\":%s},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n", payload)
+	}))
+	defer server.Close()
+
+	options, _ := testOptions(t, newTestClock())
+	model, err := provider.New(contract.ModelAlias{
+		Name: contract.LocalModelAlias, Provider: contract.ProviderOpenAI,
+		BaseAddress: server.URL + "/v1", ModelName: "qwen4-35b-a3b", ContextLength: 131072,
+	}, options)
+	if err != nil {
+		t.Fatalf("creating provider failed: %v", err)
+	}
+	reply, err := model.Send(t.Context(), requestWithEverything(), nil)
+	if err != nil {
+		t.Fatalf("divider prose was wrongly rejected as a repetition loop: %v", err)
+	}
+	if !strings.Contains(reply.Text, "Final summary line") {
+		t.Errorf("unexpected reply text: %q", reply.Text)
+	}
+}

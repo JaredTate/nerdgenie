@@ -86,11 +86,68 @@ func (model *openAIModel) Send(ctx context.Context, request contract.Request,
 	}
 
 	stream, err := openStreamedCall(ctx, model.options, model.alias.Name, model.address(), header, body)
+	if err != nil && shaped.ReasoningEffort != "" {
+		if fallback, ok := fallbackReasoningEffort(shaped.ReasoningEffort, err.Error()); ok {
+			shaped.ReasoningEffort = fallback
+			retryBody, marshalErr := json.Marshal(shaped)
+			if marshalErr == nil {
+				stream, err = openStreamedCall(ctx, model.options, model.alias.Name, model.address(), header, retryBody)
+			}
+		}
+	}
 	if err != nil {
 		return contract.Reply{}, err
 	}
 	defer stream.finish()
 	return readOpenAIStream(stream, model.alias.Name, model.options, onDelta)
+}
+
+// fallbackReasoningEffort inspects a 400 refusal mentioning reasoning_effort
+// and chooses either the closest level advertised by the server's chat template
+// or "" (omitting the field so enable_thinking and reasoning_budget_tokens take
+// over). Returns ok=false when the error is unrelated to reasoning_effort.
+func fallbackReasoningEffort(rejected, errText string) (string, bool) {
+	lower := strings.ToLower(errText)
+	if !strings.Contains(lower, "status 400") || !strings.Contains(lower, "reasoning_effort") {
+		return "", false
+	}
+	supported := supportedReasoningLevels(lower)
+	preferences := map[string][]string{
+		string(contract.ThinkMedium): {string(contract.ThinkLow), string(contract.ThinkHigh)},
+		string(contract.ThinkMax):    {string(contract.ThinkXHigh), string(contract.ThinkHigh), string(contract.ThinkMedium), string(contract.ThinkLow)},
+		string(contract.ThinkXHigh):  {string(contract.ThinkHigh), string(contract.ThinkMedium), string(contract.ThinkLow)},
+		string(contract.ThinkHigh):   {string(contract.ThinkMedium), string(contract.ThinkLow)},
+		string(contract.ThinkLow):    {string(contract.ThinkMedium), string(contract.ThinkHigh)},
+	}
+	for _, candidate := range preferences[strings.ToLower(rejected)] {
+		if supported[candidate] {
+			return candidate, true
+		}
+	}
+	return "", true
+}
+
+// supportedReasoningLevels parses a "supported levels: a, b, c" clause out of a
+// lowercased server error message into a lookup set.
+func supportedReasoningLevels(lowerErr string) map[string]bool {
+	levels := map[string]bool{}
+	const marker = "supported levels:"
+	idx := strings.Index(lowerErr, marker)
+	if idx < 0 {
+		return levels
+	}
+	rest := lowerErr[idx+len(marker):]
+	if end := strings.IndexAny(rest, "\"}\n"); end >= 0 {
+		rest = rest[:end]
+	}
+	for _, field := range strings.FieldsFunc(rest, func(ch rune) bool {
+		return ch == ',' || ch == ' ' || ch == '\t' || ch == '\''
+	}) {
+		if field != "" {
+			levels[field] = true
+		}
+	}
+	return levels
 }
 
 // address is where the Chat Completions API lives for this alias. The base

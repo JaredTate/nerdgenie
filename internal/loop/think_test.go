@@ -67,10 +67,11 @@ func TestTheLevelChosenForOneModelIsNotPutOnAnother(t *testing.T) {
 	}
 }
 
-// TestToolsOffCallsCapThinkingAtMedium proves after-action reviews and other
-// tools-off calls cap reasoning at medium when high/default is active, while
-// honoring low or off when the user explicitly chose a lower level.
-func TestToolsOffCallsCapThinkingAtMedium(t *testing.T) {
+// TestToolsOffCallsCapThinkingAtLow proves after-action reviews and other
+// tools-off calls cap reasoning at low when high/default is active (supported
+// across every model template including Qwen4's low/high/xhigh), while honoring
+// off when the user explicitly disabled thinking.
+func TestToolsOffCallsCapThinkingAtLow(t *testing.T) {
 	built := newHarness(t, []testkit.Step{
 		callStep("I will read the page.", callFor("c1", "browser_read", `{}`)),
 		aReviewReply("Keep an eye out for the login page."),
@@ -85,17 +86,17 @@ func TestToolsOffCallsCapThinkingAtMedium(t *testing.T) {
 	if sent[0].Think != contract.ThinkHigh {
 		t.Errorf("main tool call used think=%q, want high", sent[0].Think)
 	}
-	if review := sent[len(sent)-1]; review.Think != contract.ThinkMedium {
-		t.Errorf("tools-off review call used think=%q, want medium", review.Think)
+	if review := sent[len(sent)-1]; review.Think != contract.ThinkLow {
+		t.Errorf("tools-off review call used think=%q, want low", review.Think)
 	}
 
-	low := newHarness(t, []testkit.Step{
+	off := newHarness(t, []testkit.Step{
 		callStep("I will read the page.", callFor("c1", "browser_read", `{}`)),
 		aReviewReply("Keep an eye out for the login page."),
 	}, scriptedTool("browser_read", "The page is a login page and it wants a username."))
-	low.loop.UseThink(low.model.Name(), contract.ThinkLow)
-	low.ask(t, "post the tweet")
-	if review := low.model.Requests()[len(low.model.Requests())-1]; review.Think != contract.ThinkLow {
-		t.Errorf("tools-off review call bumped low to %q, want low", review.Think)
+	off.loop.UseThink(off.model.Name(), contract.ThinkOff)
+	off.ask(t, "post the tweet")
+	if review := off.model.Requests()[len(off.model.Requests())-1]; review.Think != contract.ThinkOff {
+		t.Errorf("tools-off review call bumped off to %q, want off", review.Think)
 	}
 }

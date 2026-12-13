@@ -177,3 +177,120 @@ func TestLocalOpenAISendsReasoningBudgetForThinkLevels(t *testing.T) {
 		})
 	}
 }
+
+// TestOpenAIRetriesWithoutUnsupportedReasoningEffort proves that when a server
+// chat template rejects a reasoning_effort level (such as Qwen4 rejecting
+// "medium" because its template only supports low/high/xhigh), the provider
+// falls back cleanly instead of failing the turn with HTTP 400.
+func TestOpenAIRetriesWithoutUnsupportedReasoningEffort(t *testing.T) {
+	var seen []map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, incoming *http.Request) {
+		if incoming.URL.Path == "/props" {
+			writer.WriteHeader(http.StatusNotFound)
+			return
+		}
+		var body map[string]any
+		_ = json.NewDecoder(incoming.Body).Decode(&body)
+		seen = append(seen, body)
+		if body["reasoning_effort"] == "medium" {
+			writer.WriteHeader(http.StatusBadRequest)
+			fmt.Fprint(writer, `{"error":{"code":400,"message":"reasoning_effort \"medium\" is not supported by the chat template, supported levels: low, high, xhigh","type":"invalid_request_error"}}`)
+			return
+		}
+		writer.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(writer, "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"checked\",\"content\":\"done\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+	}))
+	defer server.Close()
+
+	options, _ := testOptions(t, newTestClock())
+	model, err := provider.New(contract.ModelAlias{
+		Name: contract.LocalModelAlias, Provider: contract.ProviderOpenAI,
+		BaseAddress: server.URL + "/v1", ModelName: "qwen4-35b-a3b", ContextLength: 131072, Think: contract.ThinkMedium,
+	}, options)
+	if err != nil {
+		t.Fatalf("creating provider failed: %v", err)
+	}
+	reply, err := model.Send(t.Context(), requestWithEverything(), nil)
+	if err != nil {
+		t.Fatalf("Send failed after unsupported reasoning_effort: %v", err)
+	}
+	if reply.Text != "done" {
+		t.Errorf("got reply %q, want done", reply.Text)
+	}
+	if len(seen) != 2 {
+		t.Fatalf("expected 2 HTTP attempts (400 then fallback), got %d", len(seen))
+	}
+	if got := seen[1]["reasoning_effort"]; got != "low" {
+		t.Errorf("fallback reasoning_effort = %v, want low", got)
+	}
+	if got := seen[1]["reasoning_budget_tokens"]; got == nil {
+		t.Errorf("fallback request dropped reasoning_budget_tokens")
+	}
+}
+
+// runFallbackCase exercises one 400-then-fallback sequence against a stub server.
+func runFallbackCase(t *testing.T, level contract.Think, errorBody string) ([]map[string]any, error) {
+	t.Helper()
+	var seen []map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, incoming *http.Request) {
+		if incoming.URL.Path == "/props" {
+			writer.WriteHeader(http.StatusNotFound)
+			return
+		}
+		var body map[string]any
+		_ = json.NewDecoder(incoming.Body).Decode(&body)
+		seen = append(seen, body)
+		if len(seen) == 1 {
+			writer.WriteHeader(http.StatusBadRequest)
+			fmt.Fprint(writer, errorBody)
+			return
+		}
+		writer.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(writer, "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+	}))
+	defer server.Close()
+
+	options, _ := testOptions(t, newTestClock())
+	model, err := provider.New(contract.ModelAlias{
+		Name: contract.LocalModelAlias, Provider: contract.ProviderOpenAI,
+		BaseAddress: server.URL + "/v1", ModelName: "qwen4-35b-a3b", ContextLength: 131072, Think: level,
+	}, options)
+	if err != nil {
+		t.Fatalf("creating provider failed: %v", err)
+	}
+	_, err = model.Send(t.Context(), requestWithEverything(), nil)
+	return seen, err
+}
+
+// TestOpenAIStripsReasoningEffortWhenServerListsNoSupportedLevels proves that
+// even when an OpenAI-compatible server rejects reasoning_effort without naming
+// supported levels, the fallback omits reasoning_effort and succeeds cleanly,
+// while unrelated 400 errors are not retried.
+func TestOpenAIStripsReasoningEffortWhenServerListsNoSupportedLevels(t *testing.T) {
+	cases := []struct {
+		name         string
+		level        contract.Think
+		errorBody    string
+		wantAttempts int
+		wantFallback any
+		wantErr      bool
+	}{
+		{"max falls back to xhigh when listed", contract.ThinkMax, `{"error":{"message":"reasoning_effort invalid; supported levels: low, high, xhigh"}}`, 2, "xhigh", false},
+		{"no supported list strips reasoning_effort", contract.ThinkHigh, `{"error":{"message":"unknown field reasoning_effort"}}`, 2, nil, false},
+		{"unrelated 400 is not retried", contract.ThinkHigh, `{"error":{"message":"messages cannot be empty"}}`, 1, nil, true},
+	}
+	for _, check := range cases {
+		t.Run(check.name, func(t *testing.T) {
+			seen, err := runFallbackCase(t, check.level, check.errorBody)
+			if (err != nil) != check.wantErr {
+				t.Fatalf("Send err = %v, wantErr=%v", err, check.wantErr)
+			}
+			if len(seen) != check.wantAttempts {
+				t.Fatalf("attempts = %d, want %d", len(seen), check.wantAttempts)
+			}
+			if check.wantAttempts == 2 && seen[1]["reasoning_effort"] != check.wantFallback {
+				t.Errorf("fallback reasoning_effort = %v, want %v", seen[1]["reasoning_effort"], check.wantFallback)
+			}
+		})
+	}
+}

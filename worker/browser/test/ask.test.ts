@@ -98,6 +98,23 @@ describe("asking a page a question", () => {
     const read = await worker.result("read", {});
     expect(read["answer"]).toBeUndefined();
   });
+
+  it("awaits an async expression and returns its resolved value as JSON", async () => {
+    await worker.result("open", { url: site.page("game-state.html") });
+    const read = await worker.result("read", {
+      ask: "(async () => { await new Promise((r) => setTimeout(r, 40)); return { ok: true, state: window.game.state }; })()",
+    });
+    expect(read["answer"]).toBe('{"ok":true,"state":"MENU"}');
+  });
+
+  it("reports a rejected promise as a page throw without failing the read", async () => {
+    await worker.result("open", { url: site.page("game-state.html") });
+    const read = await worker.result("read", {
+      ask: "Promise.reject(new Error('async boom'))",
+    });
+    expect(String(read["answer"])).toMatch(/^the page threw: .*async boom/);
+    expect(Array.isArray(read["elements"])).toBe(true);
+  });
 });
 
 describe("which pages may be asked", () => {

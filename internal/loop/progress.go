@@ -42,7 +42,16 @@ const (
 	// TestStallNudgeRounds is when the harness injects TheTestStallLine and
 	// stops letting diagnostic shell probes mask a test-regression stall.
 	TestStallNudgeRounds = 12
+	// MaxBrowserProbesWithoutAction is how many browser_read or browser_open
+	// calls may run without an edit, new screenshot, browser action, or marked
+	// step before browser probes stop resetting roundsSinceProgress.
+	MaxBrowserProbesWithoutAction = 8
 )
+
+// TheBrowserProbeStallLine is injected once when a task repeats browser_read
+// or browser_open MaxBrowserProbesWithoutAction times with no intervening
+// edit, screenshot, browser action, or marked step.
+const TheBrowserProbeStallLine = "Eight browser_read or browser_open calls have run without an edit, a new screenshot, a browser action, or a marked step. Stop probing the page in circles: drive inputs with browser_act, fix the underlying code, or record what blocks you."
 
 // TheTestStallLine is injected once when failing tests have not beaten their
 // best count for TestStallNudgeRounds rounds.
@@ -93,6 +102,9 @@ func (running *run) noteAReadOfSomethingNew(call contract.ToolCall) {
 	if !slices.Contains(theToolsThatRead, call.Name) {
 		return
 	}
+	if isBrowserProbeTool(call.Name) && running.browserProbesWithoutAction >= MaxBrowserProbesWithoutAction {
+		return
+	}
 	key := call.Name + "\x00" + whatTheCallSays(call)
 	if running.thingsRead == nil {
 		running.thingsRead = map[string]bool{}
@@ -124,6 +136,9 @@ func (running *run) noteAResultThatSaysSomethingNew(call contract.ToolCall, text
 		return
 	}
 	if call.Name == contract.ToolShell && running.sawATestRun && running.lastFailedCount > 0 && running.roundsSinceTestStall >= TestStallNudgeRounds {
+		return
+	}
+	if isBrowserProbeTool(call.Name) && running.browserProbesWithoutAction >= MaxBrowserProbesWithoutAction {
 		return
 	}
 	said := strings.TrimSpace(text)
@@ -269,11 +284,14 @@ func (running *run) countTheRound(ctx context.Context, marksBefore int, calls []
 	running.roundsSinceAFailureWrite++
 	if markedThisRound {
 		running.sinceAMarkMade = 0
+		running.browserProbesWithoutAction = 0
+		running.browserProbeNudged = false
 	} else {
 		running.sinceAMarkMade++
 	}
 	running.noteAllMarked()
 	running.noteTestStall(calls)
+	running.noteBrowserProbeNudge()
 	running.noteTheCalls(calls)
 	// The wall is read before the meter, because a wall is the case the meter
 	// reads as progress: one result coming back over and over while the model
@@ -363,6 +381,55 @@ func (running *run) noteTestStall(calls []contract.ToolCall) {
 	}
 }
 
+// isBrowserProbeTool says whether a tool only opens or inspects a browser page.
+func isBrowserProbeTool(name string) bool {
+	return name == contract.ToolBrowserRead || name == contract.ToolBrowserOpen
+}
+
+// resetsBrowserProbeCount says whether a succeeded tool call represents real
+// forward work that ends a browser-probe spin streak.
+func resetsBrowserProbeCount(call contract.ToolCall, text string) bool {
+	switch call.Name {
+	case contract.ToolWrite, contract.ToolEdit,
+		contract.ToolBrowserAct, contract.ToolBrowserClick, contract.ToolBrowserType,
+		contract.ToolBrowserLogin, contract.ToolBrowserHandoff,
+		contract.ToolMemory, "web":
+		return true
+	case contract.ToolBrowserScreenshot:
+		return !strings.HasPrefix(strings.ToLower(strings.TrimSpace(text)), "the picture is the same as the last one:")
+	case contract.ToolShell:
+		_, isTest := testStateIn(text)
+		return isTest
+	}
+	return false
+}
+
+// noteBrowserProbe tracks repeated browser_read/browser_open calls without
+// intervening edits, actions, fresh screenshots, or tests.
+func (running *run) noteBrowserProbe(call contract.ToolCall, text string, failed bool) {
+	if isBrowserProbeTool(call.Name) {
+		running.browserProbesWithoutAction++
+		return
+	}
+	if !failed && resetsBrowserProbeCount(call, text) {
+		running.browserProbesWithoutAction = 0
+		running.browserProbeNudged = false
+	}
+}
+
+// noteBrowserProbeNudge injects TheBrowserProbeStallLine once when browser
+// probes reach MaxBrowserProbesWithoutAction without forward work.
+func (running *run) noteBrowserProbeNudge() {
+	if running.browserProbeNudged || running.browserProbesWithoutAction < MaxBrowserProbesWithoutAction {
+		return
+	}
+	if len(running.messages)+1 > MaxMessagesKept {
+		return
+	}
+	running.browserProbeNudged = true
+	running.remember(contract.Message{Role: contract.RoleUser, Text: TheBrowserProbeStallLine})
+}
+
 // theProgressLine is the situation's line on the meter, and is empty while the
 // work is moving.
 func (running *run) theProgressLine() string {
@@ -373,6 +440,9 @@ func (running *run) theProgressLine() string {
 	if running.sawATestRun && running.lastFailedCount > 0 && running.roundsSinceTestStall >= TestStallWarnRounds {
 		parts = append(parts, fmt.Sprintf("tests stalled: %d failing (best %d, %d rounds without improving)",
 			running.lastFailedCount, running.fewestFailed, running.roundsSinceTestStall))
+	}
+	if running.browserProbesWithoutAction >= MaxBrowserProbesWithoutAction {
+		parts = append(parts, fmt.Sprintf("browser probes without action: %d", running.browserProbesWithoutAction))
 	}
 	return strings.Join(parts, "\n")
 }

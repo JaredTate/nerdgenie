@@ -78,4 +78,15 @@ describe("what went wrong on a page", () => {
     const page = await worker.result("open", { url: site.page("links-and-form.html") });
     expect(errorsOf(page)).toEqual([]);
   });
+
+  it("keeps long console errors up to 400 characters so shader or stack details survive", async () => {
+    await worker.result("open", { url: site.page("links-and-form.html") });
+    const tail = "ERROR: 0:142: 'uSunDir' : undeclared identifier";
+    const padded = "THREE.WebGLProgram: Shader Error 1282 - " + "x".repeat(220) + " " + tail;
+    const read = await worker.result("read", {
+      ask: `console.error(${JSON.stringify(padded)})`,
+    });
+    const errors = errorsOf(read);
+    expect(errors.some((line) => line.includes(tail))).toBe(true);
+  });
 });

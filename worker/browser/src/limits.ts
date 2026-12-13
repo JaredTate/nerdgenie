@@ -40,7 +40,7 @@ export const MAX_ASK_CHARS = 2000;
 export const MAX_PAGE_ERRORS = 5;
 
 /** The longest one line about an error may be. */
-export const MAX_PAGE_ERROR_CHARS = 200;
+export const MAX_PAGE_ERROR_CHARS = 400;
 
 /** The most characters the type method will type in one call. */
 export const MAX_TYPE_CHARS = 10_000;

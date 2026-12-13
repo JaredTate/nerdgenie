@@ -59,8 +59,8 @@ export async function askThePage(page: Page, ask: string): Promise<string> {
     timer.unref();
   });
   const asking = page
-    .evaluate((expression: string) => {
-      const value = (0, eval)(expression);
+    .evaluate(async (expression: string) => {
+      const value = await Promise.resolve((0, eval)(expression));
       const written = JSON.stringify(value);
       return written === undefined ? String(value) : written;
     }, ask)

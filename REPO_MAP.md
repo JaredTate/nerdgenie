@@ -787,6 +787,7 @@ internal/loop/testplace_test.go
 internal/loop/testsfirst.go
 internal/loop/testsfirst_place_test.go
 internal/loop/testsfirst_test.go
+internal/loop/teststall_test.go
 internal/loop/teststate.go
 internal/loop/teststate_behaviour_test.go
 internal/loop/teststate_cfamily.go

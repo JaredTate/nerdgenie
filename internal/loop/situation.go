@@ -219,6 +219,7 @@ func (running *run) noteWhatTheResultShows(call contract.ToolCall, text string, 
 		running.noteAReadOfSomethingNew(call)
 		running.noteAResultThatSaysSomethingNew(call, text)
 	}
+	running.noteBrowserProbe(call, text, failed)
 	switch {
 	case strings.HasPrefix(call.Name, "browser"):
 		running.noteTheBrowserResult(text)

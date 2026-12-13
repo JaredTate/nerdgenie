@@ -74,7 +74,7 @@ footer{margin-top:56px;padding-top:18px;border-top:1px solid var(--line);font-fa
   <header class="top">
     <div>
       <h1>Nerd Genie × Qwen4 — Audit, Benchmarks &amp; Visual QA</h1>
-      <p>December 12, 2026 &middot; Commits <code>10743b0c</code>, <code>6612827e</code>, <code>3cc7467d</code>, <code>d9b004f8</code> &middot; 20 TDD Fixes &middot; 100% <code>make check</code> + 353 Browser Worker Tests Green</p>
+      <p>December 12&ndash;13, 2026 &middot; 40+ General TDD Fixes &middot; Dual-GPU Q8_0 High-Thinking Flight Sim QA &middot; 100% <code>make check</code> + Browser Worker Suite Green</p>
     </div>
     <button class="theme-btn" id="themeBtn" type="button">Toggle theme</button>
   </header>
@@ -85,7 +85,7 @@ footer{margin-top:56px;padding-top:18px;border-top:1px solid var(--line);font-fa
     <a href="#visual-qa">3. Visual QA Gallery</a>
     <a href="#models">4. Single vs Dual GPU</a>
     <a href="#harnesses">5. Harness Comparison</a>
-    <a href="#shipped">6. All 20 TDD Fixes</a>
+    <a href="#shipped">6. All TDD Fixes</a>
   </nav>
 
   <section id="decision">
@@ -276,10 +276,32 @@ footer{margin-top:56px;padding-top:18px;border-top:1px solid var(--line);font-fa
             <td><strong>AtomicChat Q8_0 + v6 Repair LoRA</strong><br><code>~/llm/qwen4-atomic-q8.sh</code> (port <code>19092</code>)</td>
             <td><code>card1</code>: 21.2 / 24 GiB<br><code>card2</code>: 20.4 / 24 GiB<br>RAM left: <strong>7.4 GiB free</strong></td>
             <td>58&ndash;84 tok/s decode<br>1,032&ndash;2,958 tok/s prefill<br>39&ndash;73% MTP accept</td>
-            <td><span class="badge b-warn">HIGHEST ACCURACY / TIGHT RAM</span><br>Cut calls from 18&rarr;7 (85s!). However, 21 GiB CPU PLE leaves only 7.4 GiB free RAM; parallel heavy builds can trigger Linux OOM.</td>
+            <td><span class="badge b-warn">HIGHEST ACCURACY / TIGHT RAM</span><br>Cut Tic-Tac-Toe calls from 18&rarr;7 (85s). On Flight Simulator (<code>think=high</code>): 187/191 tests green, locked 60 FPS across all 4 cameras, live flight works, 7+ hours with zero desktop GPU crashes (<code>card3</code> flat at ~620 MiB). Still showed 3D geometry &amp; visual-QA rubber-stamping defects (see below).</td>
           </tr>
         </tbody>
       </table>
+    </div>
+
+    <h3>Dual-GPU Q8_0 (High Thinking) Flight Simulator — Brutally Honest Live Chrome QA</h3>
+    <div class="grid3">
+      <div class="card">
+        <h4>What Worked Better Than Single-GPU</h4>
+        <ul>
+          <li><strong>Locked 60.0 FPS</strong> (<code>59.98&ndash;60.06 fps</code>) after tree distance-culling cut load by 98% (596k &rarr; 7k&ndash;12k triangles).</li>
+          <li><strong>All 4 cameras above ground</strong> (<code>1</code> Chase, <code>2</code> Cockpit, <code>3</code> External, <code>4</code> Orbit with live mouse drag).</li>
+          <li><strong>Live takeoff &amp; banked turns work</strong>: accelerates to 66 kt, lifts off to 88&ndash;109 kt, banks cleanly to 24&deg; with tilted ADI, live flaps/gear toggles.</li>
+          <li><strong>Desktop rock-solid for 7+ hours</strong>: Chrome offloaded to <code>renderD129</code> (<code>card2</code>), desktop <code>card3</code> never spiked.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h4>Concrete Defects Caught in Live Chrome QA</h4>
+        <ul>
+          <li><span class="badge b-bad">VISUAL</span> <strong>Broken aircraft geometry</strong> (<code>src/aircraft.js</code>): <code>rotateX(-PI/2)</code> extrudes wings/tailplanes forward, leaving flaps/ailerons floating behind; inverted fuselage winding makes top shell invisible; main gear struts poke up through wings and cockpit dash.</li>
+          <li><span class="badge b-bad">HUD</span> <strong>Compass tape offset &amp; detached</strong>: sits 90&deg; west at <code>000&deg; N</code> and slides off-center left of the yellow needle at <code>359&deg;</code>; <code>VERT SPEED</code> stays stuck at <code>0 fpm</code>.</li>
+          <li><span class="badge b-bad">CONTROLS</span> <strong><code>Shift+W</code> pulls pitch stick</strong> (<code>src/controls.js</code> omits <code>!shift</code> check, pitching to 36.8&deg; on runway) and <strong><code>R</code> reset key</strong> resets HUD throttle/flaps but leaves the plane airborne/crashed.</li>
+          <li><span class="badge b-warn">RENDER / TESTS</span> Heavy diagonal shadow-acne stripes on runway; <code>favicon.ico</code> 404; 187/191 unit tests pass (4 scenario physics tests failing).</li>
+        </ul>
+      </div>
     </div>
   </section>
 
@@ -289,7 +311,7 @@ footer{margin-top:56px;padding-top:18px;border-top:1px solid var(--line);font-fa
   </section>
 
   <section id="shipped">
-    <h2>6. All 30 General TDD Harness Fixes Shipped</h2>
+    <h2>6. All General TDD Harness Fixes Shipped</h2>
     <div class="grid3">
       <div class="card">
         <h4>Phase 1: Qwen4 &amp; Continuity (<code>10743b0c</code>, <code>6612827e</code>)</h4>
@@ -336,11 +358,22 @@ footer{margin-top:56px;padding-top:18px;border-top:1px solid var(--line);font-fa
           <li><strong>Single-call <code>task</code> setup</strong>, <strong>adaptive <code>ThinkMedium</code></strong> on tools-off reviews, and <strong>local disconnect retry backoff</strong> (<code>unexpected EOF</code> / <code>connection refused</code>)</li>
         </ul>
       </div>
+      <div class="card">
+        <h4>Phases 9&ndash;13: Live Dual-GPU Q8_0 Hardening (<code>af4fadc3</code>&ndash;HEAD)</h4>
+        <ul>
+          <li><strong><code>reasoning_effort</code> HTTP 400 fallback + <code>ThinkLow</code> cap</strong> (<code>af4fadc3</code>): eliminates 400 errors on models supporting only <code>low/high/xhigh</code>.</li>
+          <li><strong>Test-regression stall detection + 45s hung-shell kill hint + skip <code>expect</code> on running shells</strong> (<code>2354e90b</code>): breaks constant-tweaking loops and hung test runners.</li>
+          <li><strong>Inline <code>done</code>/<code>proves</code> mark guard</strong> (<code>a6966aa3</code>) &amp; <strong>set-aside task isolation</strong> (<code>6b375c7c</code>): stops red tool calls from marking steps done and stops downstream tasks debugging deferred failures.</li>
+          <li><strong>Streaming verbatim repetition abort</strong> (<code>5c112088</code>): cuts 16k-token repetition loops in ~3s with automatic retry.</li>
+          <li><strong>Chorded <code>hold</code> keys (<code>Shift+KeyW</code>), safe unknown-key errors &amp; optional <code>press</code> expectation</strong> (<code>db667d04</code>): stops unknown keys from killing Chrome.</li>
+          <li><strong>Async <code>browser_read</code> <code>ask</code> + 400-char console errors + browser-probe stall guard + defect-first <code>VisualCheckPrompt</code></strong>: resolves Promises instead of <code>{}</code>, preserves WebGL shader line numbers, breaks <code>browser_read</code>/<code>browser_open</code> spin-loops after 8 calls, and requires element-by-element defect inspection.</li>
+        </ul>
+      </div>
     </div>
   </section>
 
   <footer>
-    Antigravity &middot; Repo: <code>/home/jared/Code/coeus</code> &middot; Binary: <code>bin/nerdgenie</code> + <code>bin/workers/browser</code> &middot; Active: Dual-GPU AtomicChat Q8_0 (<code>127.0.0.1:19092</code>, high thinking)
+    Antigravity &middot; Repo: <code>/home/jared/Code/coeus</code> &middot; Binary: <code>bin/nerdgenie</code> + <code>bin/workers/browser</code> &middot; All 51 Go packages + fuzzers + browser worker verified green
   </footer>
 </div>
 <script>

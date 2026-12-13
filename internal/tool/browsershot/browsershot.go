@@ -19,10 +19,10 @@ import (
 // ThePictureIsSavedAt opens the line naming the file the picture was saved as.
 const ThePictureIsSavedAt = "the picture is saved at "
 
-// VisualCheckPrompt closes every new screenshot so the model inspects the image
-// critically for real rendering, layout, or visual-craft defects instead of
-// rubber-stamping placeholder geometry or broken views.
-const VisualCheckPrompt = "inspect the picture critically against the user's goal: reject visual defects (clipping, detached or floating parts, inverted geometry, camera underground, overlapping or cut-off UI, blank areas, stalled animation) AND low-craft placeholders (flat untextured boxes, crude primitives, missing detail) — fix what looks unfinished before marking any visual step done\n"
+// VisualCheckPrompt closes every new screenshot so the model inspects each
+// visible element individually for rendering, layout, or craft defects instead
+// of rubber-stamping broken geometry or UI during a screenshot checklist.
+const VisualCheckPrompt = "before your next call, inspect each visible element individually and list what is wrong or unfinished: check geometry and alignment (clipping, detached or floating parts, inverted faces, shadow stripes), layout and UI (overlapping, cut-off, or misaligned labels, gauges, or controls), and craft (crude boxes, blank areas, stalled animation) — never call a shot clean without checking each part, and fix defects before marking any visual step done\n"
 
 // TheSamePictureOpens begins the result of a picture that is the same as the
 // last one taken at its size: run 23's visual QA took eleven screenshots,

@@ -218,3 +218,24 @@ func TestAContainsAndExpectationChecksEveryPart(t *testing.T) {
 		t.Errorf("contains X and Y did not fail when Y was missing:\n%s", texts)
 	}
 }
+
+func TestStillRunningShellDoesNotFailExpectation(t *testing.T) {
+	shell := scriptedTool(contract.ToolShell,
+		"still running after 10s as p1; poll, tail, or kill it by that id\n",
+		"p1 is still running after 32s: npm test\n")
+	built := newHarness(t, []testkit.Step{
+		callStep("Run tests.", callFor("c1", contract.ToolShell, `{"command":"npm test","expect":"contains Test Files"}`)),
+		callStep("Poll.", callFor("c2", contract.ToolShell, `{"action":"poll","id":"p1","expect":"contains Test Files"}`)),
+		answerStep("Waiting on tests."),
+	}, shell)
+
+	built.ask(t, "run the tests")
+
+	texts := wholeRequestText(built.model.Requests()[2])
+	if strings.Contains(texts, "not as expected:") {
+		t.Errorf("a still-running shell command should not be marked not as expected:\n%s", texts)
+	}
+	if failures := built.held(t, "1").Lessons.Failures; len(failures) != 0 {
+		t.Errorf("expected 0 failures recorded for still-running shell, got %d", len(failures))
+	}
+}

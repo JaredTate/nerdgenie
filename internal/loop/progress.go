@@ -36,7 +36,17 @@ const (
 	// RewindAfterRoundsWithoutProgress is when the conversation is cleared, the
 	// first time, and when the task stops, the second time.
 	RewindAfterRoundsWithoutProgress = 20
+	// TestStallWarnRounds is when Situation starts showing that failing tests
+	// have stopped improving even if diagnostic probes keep running.
+	TestStallWarnRounds = 8
+	// TestStallNudgeRounds is when the harness injects TheTestStallLine and
+	// stops letting diagnostic shell probes mask a test-regression stall.
+	TestStallNudgeRounds = 12
 )
+
+// TheTestStallLine is injected once when failing tests have not beaten their
+// best count for TestStallNudgeRounds rounds.
+const TheTestStallLine = "Twelve rounds have passed without beating your best failing-test count. Stop tweaking constants or re-running probes in circles: revert the edits that made tests worse, or step back to a simpler design that passes cleanly."
 
 // TheStallLine is what the model reads after NudgeAfterRoundsWithoutProgress
 // rounds in which nothing the harness can measure moved.
@@ -113,6 +123,9 @@ func (running *run) noteAResultThatSaysSomethingNew(call contract.ToolCall, text
 	if _, isATestRun := testStateIn(text); isATestRun {
 		return
 	}
+	if call.Name == contract.ToolShell && running.sawATestRun && running.lastFailedCount > 0 && running.roundsSinceTestStall >= TestStallNudgeRounds {
+		return
+	}
 	said := strings.TrimSpace(text)
 	if said == "" {
 		return
@@ -147,9 +160,13 @@ func (running *run) noteTheTestsImprovedOrNot(state testState) {
 	// first run. Run 28's minimax task ran forty minutes with the failing
 	// count flipping between two and three, and every drop from three to
 	// two counted against the run before it, so the meter never spoke.
-	if !running.sawATestRun || state.failed < running.fewestFailed {
-		running.noteProgress()
-		running.fewestFailed = state.failed
+	if !running.sawATestRun || state.failed < running.fewestFailed || state.failed == 0 {
+		if !running.sawATestRun || state.failed < running.fewestFailed {
+			running.noteProgress()
+			running.fewestFailed = state.failed
+		}
+		running.testImprovedThisRound = true
+		running.roundsSinceTestStall = 0
 	}
 	running.sawATestRun = true
 	running.lastFailedCount = state.failed
@@ -256,6 +273,7 @@ func (running *run) countTheRound(ctx context.Context, marksBefore int, calls []
 		running.sinceAMarkMade++
 	}
 	running.noteAllMarked()
+	running.noteTestStall(calls)
 	running.noteTheCalls(calls)
 	// The wall is read before the meter, because a wall is the case the meter
 	// reads as progress: one result coming back over and over while the model
@@ -328,11 +346,33 @@ func (running *run) theNudge() string {
 	return said + ". Write no more failures: make the change it calls for, in the file it names, and run the tests."
 }
 
+// noteTestStall counts rounds where tests remain red without beating
+// fewestFailed, injecting TheTestStallLine once at TestStallNudgeRounds.
+func (running *run) noteTestStall(calls []contract.ToolCall) {
+	improved := running.testImprovedThisRound
+	running.testImprovedThisRound = false
+	if !running.sawATestRun || running.lastFailedCount == 0 || improved {
+		return
+	}
+	if onlyPolls(calls) {
+		return
+	}
+	running.roundsSinceTestStall++
+	if running.roundsSinceTestStall == TestStallNudgeRounds && len(running.messages)+1 <= MaxMessagesKept {
+		running.remember(contract.Message{Role: contract.RoleUser, Text: TheTestStallLine})
+	}
+}
+
 // theProgressLine is the situation's line on the meter, and is empty while the
 // work is moving.
 func (running *run) theProgressLine() string {
-	if running.roundsSinceProgress == 0 {
-		return ""
+	var parts []string
+	if running.roundsSinceProgress > 0 {
+		parts = append(parts, fmt.Sprintf("rounds since progress: %d", running.roundsSinceProgress))
 	}
-	return fmt.Sprintf("rounds since progress: %d", running.roundsSinceProgress)
+	if running.sawATestRun && running.lastFailedCount > 0 && running.roundsSinceTestStall >= TestStallWarnRounds {
+		parts = append(parts, fmt.Sprintf("tests stalled: %d failing (best %d, %d rounds without improving)",
+			running.lastFailedCount, running.fewestFailed, running.roundsSinceTestStall))
+	}
+	return strings.Join(parts, "\n")
 }

@@ -111,6 +111,10 @@ func (running *table) find(id string) (*entry, error) {
 	return found, nil
 }
 
+// longPollHintAfter is how long a silent command runs before poll hints how to
+// kill it instead of polling indefinitely.
+const longPollHintAfter = 45 * time.Second
+
 // poll says whether a command has finished, and what it did when it has. A
 // command still running is reported with how long it has run, so that two
 // polls never read the same and the loop's guard against a model asking the
@@ -121,7 +125,12 @@ func (running *table) poll(id string, now time.Time) (contract.ToolOutput, error
 		return contract.ToolOutput{}, err
 	}
 	if !found.hasFinished() {
-		return contract.ToolOutput{Text: fmt.Sprintf("%s is still running after %s: %s\n", id, now.Sub(found.started).Round(time.Second), oneLine(found.command))}, nil
+		elapsed := now.Sub(found.started).Round(time.Second)
+		line := fmt.Sprintf("%s is still running after %s: %s\n", id, elapsed, oneLine(found.command))
+		if elapsed >= longPollHintAfter {
+			line += "(if this should have finished already, kill it with action=\"kill\" and check for an infinite loop or hung process)\n"
+		}
+		return contract.ToolOutput{Text: line}, nil
 	}
 	return contract.ToolOutput{Text: found.finishedText()}, nil
 }

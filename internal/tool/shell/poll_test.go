@@ -63,3 +63,31 @@ func TestAPollWaitsForTheCommandAndHandsBackWhatItDid(t *testing.T) {
 		t.Fatalf("the poll did not answer when the command finished")
 	}
 }
+
+func TestLongRunningPollHintsHowToKill(t *testing.T) {
+	sandbox := newSlowSandbox()
+	sandbox.Script(theShellPrefix(), contract.SandboxResult{StandardOutput: []byte("done\n")})
+	clock := testkit.NewFakeClock(theMoment)
+	tool := newTool(t, sandbox, testkit.NewFakePermission(contract.RulingAllow), clock)
+
+	started := make(chan contract.ToolOutput, 1)
+	go func() {
+		output, _ := run(t, tool, map[string]any{"command": "npm test"})
+		started <- output
+	}()
+	waitForSleepers(t, clock, 1)
+	clock.Advance(shell.YieldAfter)
+	<-started
+
+	clock.Advance(40 * time.Second)
+	sleepersBefore := clock.Sleepers()
+	polled := pollInTheBackground(t, tool, shell.FirstProcessID)
+	waitForSleepers(t, clock, sleepersBefore+1)
+	clock.Advance(shell.PollWaitsFor)
+	answer := <-polled
+	sandbox.Release()
+
+	if !strings.Contains(answer.Text, `action="kill"`) {
+		t.Fatalf("expected long-running poll (>=45s) to hint action=\"kill\", got %q", answer.Text)
+	}
+}

@@ -31,6 +31,9 @@ func (running *run) checkTheExpectation(ctx context.Context, call contract.ToolC
 	if expectation == "" || failed || !takesAnExpectation(call.Name) {
 		return text
 	}
+	if call.Name == contract.ToolShell && isStillRunningShell(text) {
+		return text
+	}
 	verdict, readable := judge(expectation, text)
 	if !readable {
 		if running.saidHowToExpect {
@@ -56,6 +59,13 @@ func (running *run) checkTheExpectation(ctx context.Context, call contract.ToolC
 // change the world or run a command in it.
 func takesAnExpectation(name string) bool {
 	return name == contract.ToolShell || name == contract.ToolWrite || name == contract.ToolEdit
+}
+
+// isStillRunningShell reports whether a shell result is a backgrounded or
+// in-progress status line rather than a finished command output.
+func isStillRunningShell(text string) bool {
+	first := strings.ToLower(strings.TrimSpace(firstLine(text)))
+	return strings.HasPrefix(first, "still running after ") || strings.Contains(first, " is still running ")
 }
 
 // judge checks one expectation against a result. It returns what came

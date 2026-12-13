@@ -24,8 +24,19 @@ export const METHOD_NAMES = [
 
 export type MethodName = (typeof METHOD_NAMES)[number];
 
-/** The six methods that may appear as a step inside an act batch. */
-export const STEP_METHOD_NAMES = ["click", "type", "press", "scroll", "hold", "wait"] as const;
+/** The ten methods that may appear as a step inside an act batch. */
+export const STEP_METHOD_NAMES = [
+  "click",
+  "type",
+  "press",
+  "scroll",
+  "hold",
+  "wait",
+  "hover",
+  "select",
+  "drag",
+  "wheel",
+] as const;
 
 export type StepMethodName = (typeof STEP_METHOD_NAMES)[number];
 
@@ -176,9 +187,14 @@ export interface ScreenshotMark {
 export interface ActStep {
   method: StepMethodName;
   ref?: string;
-  /** A click step may name a point instead of a ref: whole CSS pixels from the top left of the viewport. */
+  /** A click, hover, drag, or wheel step may name a point: whole CSS pixels from the top left of the viewport. */
   x?: number;
   y?: number;
+  /** Destination point for a drag step, in whole CSS pixels. */
+  toX?: number;
+  toY?: number;
+  /** Vertical scroll/zoom delta for a wheel step, in pixels. */
+  deltaY?: number;
   text?: string;
   key?: string;
   direction?: "up" | "down";

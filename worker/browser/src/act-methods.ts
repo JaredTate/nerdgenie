@@ -13,12 +13,17 @@ import {
   clickAgainAtItsPlace,
   clickAtPoint,
   clickTarget,
+  dragPoints,
   holdKey,
+  hoverAtPoint,
+  hoverTarget,
   pressOneKey,
   scrollInSteps,
+  selectOptionOnTarget,
   targetOf,
   typeIntoTarget,
   waitOnPage,
+  wheelAtPoint,
 } from "./actions.js";
 import { buildDiff } from "./diff.js";
 import { somethingChanged, type AimedAt } from "./expectation.js";
@@ -464,4 +469,90 @@ export async function scrollMethod(
     await scrollInSteps(session, page, direction, amount);
     return undefined;
   });
+}
+
+/** Hover over an element or viewport coordinate. */
+export async function hoverMethod(session: Session, params: Record<string, unknown>): Promise<Diff> {
+  const expectation = String(params["expectation"] ?? "");
+  return actAndAssert(
+    session,
+    expectation,
+    async (page) => {
+      if (typeof params["ref"] === "string") {
+        const ref = params["ref"];
+        const target = await targetOf(session, page, ref, freshSnapshotFor(session, page));
+        await hoverTarget(session, page, target);
+        return aimedAtRef(session, ref);
+      }
+      const point = { x: Number(params["x"]), y: Number(params["y"]) };
+      await refuseAPointOffThePage(page, point);
+      await hoverAtPoint(session, page, point);
+      return undefined;
+    },
+    undefined,
+    true,
+  );
+}
+
+/** Select an option in a native <select> element by value or label. */
+export async function selectMethod(
+  session: Session,
+  params: Record<string, unknown>,
+): Promise<Diff> {
+  const ref = String(params["ref"]);
+  const choice = String(params["text"] ?? "");
+  return actAndAssert(
+    session,
+    String(params["expectation"] ?? ""),
+    async (page) => {
+      const target = await targetOf(session, page, ref, freshSnapshotFor(session, page));
+      await selectOptionOnTarget(session, target, choice);
+      return aimedAtRef(session, ref);
+    },
+    undefined,
+    true,
+  );
+}
+
+/** Drag smoothly from (x, y) to (toX, toY) without a 3s settle stall on animated canvases. */
+export async function dragMethod(session: Session, params: Record<string, unknown>): Promise<Diff> {
+  const from = { x: Number(params["x"]), y: Number(params["y"]) };
+  const to = { x: Number(params["toX"]), y: Number(params["toY"]) };
+  return actAndAssert(
+    session,
+    String(params["expectation"] ?? ""),
+    async (page) => {
+      await refuseAPointOffThePage(page, from);
+      await refuseAPointOffThePage(page, to);
+      await dragPoints(session, page, from, to);
+      return undefined;
+    },
+    undefined,
+    true,
+    true,
+  );
+}
+
+/** Emit a mouse wheel event at an optional (x, y) coordinate without a 3s settle stall. */
+export async function wheelMethod(
+  session: Session,
+  params: Record<string, unknown>,
+): Promise<Diff> {
+  const deltaY = Number(params["deltaY"]);
+  const hasPoint = typeof params["x"] === "number" && typeof params["y"] === "number";
+  return actAndAssert(
+    session,
+    String(params["expectation"] ?? ""),
+    async (page) => {
+      const at = hasPoint ? { x: Number(params["x"]), y: Number(params["y"]) } : undefined;
+      if (at !== undefined) {
+        await refuseAPointOffThePage(page, at);
+      }
+      await wheelAtPoint(session, page, at, deltaY);
+      return undefined;
+    },
+    undefined,
+    true,
+    true,
+  );
 }

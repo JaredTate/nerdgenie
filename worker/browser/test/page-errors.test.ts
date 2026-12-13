@@ -89,4 +89,14 @@ describe("what went wrong on a page", () => {
     const errors = errorsOf(read);
     expect(errors.some((line) => line.includes(tail))).toBe(true);
   });
+
+  it("records failed fetch API calls (4xx/5xx) while ignoring missing favicon.ico", async () => {
+    await worker.result("open", { url: site.page("links-and-form.html") });
+    const read = await worker.result("read", {
+      ask: "(async () => { await fetch('/api/missing-endpoint'); await fetch('/favicon.ico'); return 'done'; })()",
+    });
+    const errors = errorsOf(read);
+    expect(errors.some((line) => line.includes("/api/missing-endpoint") && line.includes("404"))).toBe(true);
+    expect(errors.some((line) => line.includes("favicon.ico"))).toBe(false);
+  });
 });

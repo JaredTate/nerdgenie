@@ -154,6 +154,9 @@ func (running *run) runAndRecord(ctx context.Context, call contract.ToolCall, as
 	if err != nil {
 		return contract.ToolResult{}, nil, fmt.Errorf("cannot write the result of %s into the record: %w", call.Name, err)
 	}
+	if call.Name == contract.ToolBrowserScreenshot && picture != "" {
+		running.noteScreenshotForCritic(label, picture)
+	}
 	running.noteToolLine(toolLineFor(call, label+" "+summary, failed))
 	markFailed := failed || callResultDidNotSucceed(call.Name, text)
 	for _, line := range running.applyTheMarks(ctx, asked, label, markFailed) {

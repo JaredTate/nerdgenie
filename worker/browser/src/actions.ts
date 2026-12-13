@@ -233,3 +233,84 @@ export async function scrollInSteps(
   }
   await wait(pauseMs(session.pacing, session.chance));
 }
+
+/** Move the mouse smoothly onto one element to reveal menus or hover states. */
+export async function hoverTarget(
+  session: Session,
+  page: Page,
+  target: FoundTarget,
+): Promise<void> {
+  await readyToAct(target.locator);
+  const destination = await middleOf(target.locator);
+  if (destination !== undefined) {
+    for (const step of mousePath(session.mouseAt(), destination, session.pacing, session.chance)) {
+      await page.mouse.move(step.x, step.y);
+    }
+    session.mouseMovedTo(destination);
+  } else {
+    await target.locator.hover({ timeout: READY_LIMIT_MS });
+  }
+  await wait(pauseMs(session.pacing, session.chance));
+}
+
+/** Move the mouse smoothly to a viewport coordinate. */
+export async function hoverAtPoint(session: Session, page: Page, at: Point): Promise<void> {
+  for (const step of mousePath(session.mouseAt(), at, session.pacing, session.chance)) {
+    await page.mouse.move(step.x, step.y);
+  }
+  session.mouseMovedTo(at);
+  await wait(pauseMs(session.pacing, session.chance));
+}
+
+/** Choose an option on a native <select> element by value or visible label. */
+export async function selectOptionOnTarget(
+  session: Session,
+  target: FoundTarget,
+  choice: string,
+): Promise<void> {
+  await readyToAct(target.locator);
+  try {
+    await target.locator.selectOption({ value: choice }, { timeout: READY_LIMIT_MS });
+  } catch {
+    await target.locator.selectOption({ label: choice }, { timeout: READY_LIMIT_MS });
+  }
+  await wait(pauseMs(session.pacing, session.chance));
+}
+
+/** Drag smoothly from one viewport point to another, always releasing the button. */
+export async function dragPoints(
+  session: Session,
+  page: Page,
+  from: Point,
+  to: Point,
+): Promise<void> {
+  for (const step of mousePath(session.mouseAt(), from, session.pacing, session.chance)) {
+    await page.mouse.move(step.x, step.y);
+  }
+  session.mouseMovedTo(from);
+  await page.mouse.down();
+  try {
+    for (const step of mousePath(from, to, session.pacing, session.chance)) {
+      await page.mouse.move(step.x, step.y);
+    }
+    session.mouseMovedTo(to);
+  } finally {
+    await page.mouse.up().catch(() => {});
+  }
+  await wait(pauseMs(session.pacing, session.chance));
+}
+
+/** Move to an optional viewport coordinate and emit a mouse wheel delta for zooming or scrolling. */
+export async function wheelAtPoint(
+  session: Session,
+  page: Page,
+  at: Point | undefined,
+  deltaY: number,
+): Promise<void> {
+  if (at !== undefined) {
+    await page.mouse.move(at.x, at.y);
+    session.mouseMovedTo(at);
+  }
+  await page.mouse.wheel(0, deltaY);
+  await wait(pauseMs(session.pacing, session.chance));
+}

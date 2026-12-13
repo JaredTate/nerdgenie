@@ -24,9 +24,26 @@ import (
 // screen.
 const TheLooksHeight = 900
 
-// TheOverflowAsk is the expression the page answers with how many pixels
-// wider than the window it is, which is zero for a page that fits.
-const TheOverflowAsk = "String(Math.max(0, document.documentElement.scrollWidth - window.innerWidth))"
+// TheOverflowAsk is the expression the page answers with either horizontal
+// overflow pixels ("0" when clean, "42" when overflowing) or a "clip: ..."
+// summary when visible text/control boxes overflow their own bounds.
+const TheOverflowAsk = `(() => {
+  const over = Math.max(0, document.documentElement.scrollWidth - window.innerWidth);
+  if (over > 0) return String(over);
+  const clipped = [];
+  for (const el of document.querySelectorAll('button,a,label,h1,h2,h3,[id],[class]')) {
+    const style = getComputedStyle(el);
+    if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') continue;
+    const rect = el.getBoundingClientRect();
+    if (rect.width < 12 || rect.height < 10 || rect.right <= 0 || rect.left >= window.innerWidth) continue;
+    if ((style.overflowX === 'hidden' || style.overflowX === 'clip') && el.scrollWidth > el.clientWidth + 6 && el.textContent.trim()) {
+      const name = el.id ? '#' + el.id : (el.tagName.toLowerCase() + ' "' + el.textContent.trim().slice(0, 20) + '"');
+      clipped.push(name + ' overflows by ' + Math.round(el.scrollWidth - el.clientWidth) + 'px');
+      if (clipped.length >= 3) break;
+    }
+  }
+  return clipped.length ? 'clip: ' + clipped.join('; ') : '0';
+})()`
 
 // checkThePageLooks opens the page, then for each width resizes, photographs
 // and asks the page whether it overflows and what its errors are, and stops
@@ -94,13 +111,15 @@ func (running *run) lookAtOneWidth(ctx context.Context, tools map[string]contrac
 		return "", "", err
 	}
 	seen := fmt.Sprintf("at %d: %s\n", width, firstLine(picture))
-	overflow, measured := theAnswerIn(read)
+	overflow, clipDetail, measured := theAnswerIn(read)
 	firstError := theFirstPageErrorIn(read)
 	switch {
 	case !measured:
 		return seen, fmt.Sprintf("at %d the page's width could not be measured", width), nil
 	case overflow > 0:
 		return seen, fmt.Sprintf("at %d the page overflows by %d pixels", width, overflow), nil
+	case clipDetail != "":
+		return seen, fmt.Sprintf("at %d UI elements clip or overlap: %s", width, clipDetail), nil
 	case firstError != "":
 		return seen, fmt.Sprintf("at %d the console holds: %s", width, firstError), nil
 	}
@@ -121,21 +140,25 @@ func (running *run) useTheTool(ctx context.Context, tool contract.Tool, id strin
 	return output.Text, nil
 }
 
-// theAnswerIn reads the page's answer to the overflow ask off the read
-// tool's text, and says whether there was one.
-func theAnswerIn(text string) (int, bool) {
+// theAnswerIn reads the page's answer to TheOverflowAsk off the read tool's
+// text: either a whole-pixel overflow count or a "clip: ..." detail line.
+func theAnswerIn(text string) (int, string, bool) {
 	for _, line := range strings.Split(text, "\n") {
 		answer, found := strings.CutPrefix(strings.TrimSpace(line), "the page answered: ")
 		if !found {
 			continue
 		}
-		pixels, err := strconv.Atoi(strings.TrimSpace(strings.Trim(answer, `"`)))
-		if err != nil {
-			return 0, false
+		trimmed := strings.TrimSpace(strings.Trim(answer, `"`))
+		if detail, isClip := strings.CutPrefix(trimmed, "clip:"); isClip {
+			return 0, strings.TrimSpace(detail), true
 		}
-		return pixels, true
+		pixels, err := strconv.Atoi(trimmed)
+		if err != nil {
+			return 0, "", false
+		}
+		return pixels, "", true
 	}
-	return 0, false
+	return 0, "", false
 }
 
 // theFirstPageErrorIn reads the first line under "page errors:" off the read

@@ -41,6 +41,12 @@ const (
 	// take, so on a job whose first two tasks answered in a minute each the
 	// third would otherwise be closed at three minutes.
 	LeastMedianToPaceBy = 5 * time.Minute
+	// MaxJobTaskWarn warns a job task that has no active median pace so it
+	// wraps up before hitting the absolute cap.
+	MaxJobTaskWarn = 30 * time.Minute
+	// MaxJobTaskCap bounds a single job task when the job has no median above
+	// LeastMedianToPaceBy so one stuck task cannot starve later job tasks.
+	MaxJobTaskCap = 45 * time.Minute
 )
 
 // paceAgainstTheJob measures the task once a round against the median running
@@ -53,11 +59,23 @@ const (
 // as done. A plain task outside a job, and a job's task while fewer than two
 // of the job's tasks have finished, are never paced.
 func (running *run) paceAgainstTheJob(ctx context.Context) (Outcome, bool, error) {
+	ran := running.theLoop.options.Clock.Now().Sub(running.startedAt)
 	median, there := running.theJobsMedian(ctx)
 	if !there {
+		if running.task.FromJob == nil || running.theLoop.options.Jobs == nil {
+			return Outcome{}, false, nil
+		}
+		if ran >= MaxJobTaskCap {
+			outcome, err := running.failHere(ctx, errors.New(theCapPacedOutReport(running.theDoneLines())))
+			outcome.PacedOut = true
+			return outcome, true, err
+		}
+		if ran >= MaxJobTaskWarn && !running.costLineSaid {
+			running.costLineSaid = true
+			running.remember(contract.Message{Role: contract.RoleUser, Text: theCapCostLine(ran, running.theDoneLines())})
+		}
 		return Outcome{}, false, nil
 	}
-	ran := running.theLoop.options.Clock.Now().Sub(running.startedAt)
 	if ran >= CloseAtTimesTheMedian*median {
 		outcome, err := running.failHere(ctx, errors.New(thePacedOutReport(running.theDoneLines())))
 		outcome.PacedOut = true
@@ -132,6 +150,30 @@ func theCostLine(ran time.Duration, median time.Duration, lines []contract.DoneL
 // line, so the job's later tasks know what was left.
 func thePacedOutReport(lines []contract.DoneLine) string {
 	report := fmt.Sprintf("paced out at three times the job's median: %d of %d done lines proved", provedCount(lines), len(lines))
+	open := []string{}
+	for _, line := range lines {
+		if !line.Done {
+			open = append(open, line.Text)
+		}
+	}
+	if len(open) == 0 {
+		return report
+	}
+	return report + "; not proved: " + strings.Join(open, "; ")
+}
+
+// theCapCostLine warns a job task that has crossed MaxJobTaskWarn without an
+// active median pace, using distinct wording from the median cost line.
+func theCapCostLine(ran time.Duration, lines []contract.DoneLine) string {
+	return fmt.Sprintf("this task has run %d minutes (task cap is %d minutes); "+
+		"%d of %d done lines are proved; prove the open lines with what you hold, or write what stands in their way as a failure and close the task",
+		int(ran.Minutes()), int(MaxJobTaskCap.Minutes()), provedCount(lines), len(lines))
+}
+
+// theCapPacedOutReport names the open lines left when a task hits MaxJobTaskCap.
+func theCapPacedOutReport(lines []contract.DoneLine) string {
+	report := fmt.Sprintf("paced out at the %d-minute task cap: %d of %d done lines proved",
+		int(MaxJobTaskCap.Minutes()), provedCount(lines), len(lines))
 	open := []string{}
 	for _, line := range lines {
 		if !line.Done {

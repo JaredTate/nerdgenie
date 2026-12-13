@@ -623,6 +623,7 @@ internal/loop/asknumber_test.go
 internal/loop/autotest.go
 internal/loop/autotest_test.go
 internal/loop/bounds_test.go
+internal/loop/browserstall_test.go
 internal/loop/budget.go
 internal/loop/budgetend_test.go
 internal/loop/calls.go

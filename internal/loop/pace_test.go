@@ -299,3 +299,34 @@ func TestAPlainTaskOutsideAJobIsNeverPaced(t *testing.T) {
 		t.Errorf("the model has %d steps left, want none: the plain task ran every round of its script", built.model.StepsLeft())
 	}
 }
+
+// TestAFastJobTaskStillPacesOutAtTheAbsoluteCap proves that even when earlier
+// job tasks finished fast (median under LeastMedianToPaceBy), a stuck task
+// cannot run forever: it warns at MaxJobTaskWarn and paces out cleanly at
+// MaxJobTaskCap so later job tasks get to run.
+func TestAFastJobTaskStillPacesOutAtTheAbsoluteCap(t *testing.T) {
+	steps := append(twoFinishedTasks(),
+		callStep("Start sky.",
+			callFor("c1", "read", `{"path":"sky1.md"}`),
+			taskCall("c1t", `{"why":"draw sky","doneWhen":["the sky is drawn"]}`)),
+		callStep("Read 2.", callFor("c2", "read", `{"path":"sky2.md"}`)),
+		callStep("Read 3.", callFor("c3", "read", `{"path":"sky3.md"}`)),
+		callStep("Read 4.", callFor("c4", "read", `{"path":"sky4.md"}`)),
+		aReviewReply("Bound runaway tasks on fast jobs."),
+		answerStep("none"))
+	built, tool, jobID := aPacedHarness(t, steps)
+	tool.by = time.Minute
+	runTheNextTask(t, built)
+	runTheNextTask(t, built)
+	// Third task takes 15 minutes per read: warns at 30m, paces out at 45m.
+	tool.by = 15 * time.Minute
+
+	runTheNextTask(t, built)
+
+	if !sentSomethingLike(built.channel.Sent(), "paced out at the 45-minute task cap") {
+		t.Errorf("expected task to pace out at absolute cap; sent=%v", built.channel.Sent())
+	}
+	if summary := theSummaryOf(t, built, jobID); summary.State != contract.JobRunning || summary.FailuresInARow != 0 {
+		t.Errorf("expected job still running after first cap set-aside, got %+v", summary)
+	}
+}

@@ -31,6 +31,14 @@ const (
 	MethodHold = "hold"
 	// MethodWait pauses for a real-time stretch so animations or physics advance.
 	MethodWait = "wait"
+	// MethodHover moves the mouse onto an element or coordinate.
+	MethodHover = "hover"
+	// MethodSelect chooses an option on a native select dropdown.
+	MethodSelect = "select"
+	// MethodDrag drags from (x, y) to (to_x, to_y) in viewport pixels.
+	MethodDrag = "drag"
+	// MethodWheel emits a mouse wheel delta at an optional (x, y) point.
+	MethodWheel = "wheel"
 	// MaxScrollAmount is the most steps one scroll may ask for, because a
 	// page is read a screen at a time and a longer scroll is a loop.
 	MaxScrollAmount = 20
@@ -69,6 +77,18 @@ type writtenStep struct {
 	DurationMS int
 	// WroteDuration says the step named a duration at all.
 	WroteDuration bool
+	// ToAcross is the drag destination x coordinate in CSS pixels.
+	ToAcross int
+	// ToDown is the drag destination y coordinate in CSS pixels.
+	ToDown int
+	// WroteToAcross says the step named a drag destination x coordinate.
+	WroteToAcross bool
+	// WroteToDown says the step named a drag destination y coordinate.
+	WroteToDown bool
+	// DeltaY is the vertical mouse wheel delta in pixels for wheel steps.
+	DeltaY int
+	// WroteDeltaY says the step named a wheel delta.
+	WroteDeltaY bool
 	// Expectation says what should happen because of this step.
 	Expectation string
 	// WroteExpectation says the step said what should happen at all.
@@ -100,11 +120,11 @@ func New(settings Settings) *Tool {
 func (tool *Tool) Spec() contract.ToolSpec {
 	return contract.ToolSpec{
 		Name: contract.ToolBrowserAct,
-		Description: "Runs a short batch of browser steps (click, type, press, scroll, hold, wait) in one call, " +
-			"stopping on an unmet expectation. Use hold and wait for timed real-time controls; a sequence of moves or a form is one call.",
+		Description: "Runs browser steps (click, type, press, scroll, hold, wait, hover, select, drag, wheel) in one call, " +
+			"stopping on an unmet expectation. Use hold, drag, wheel, wait for real-time controls; a sequence of moves or form is one call.",
 		Fields: []contract.ToolField{
 			{Name: "intent", Type: "string", Description: "What the whole batch is for, in one line.", Required: true},
-			{Name: "steps", Type: "array", Description: "The steps in order, each with a method (click, type, press, scroll, hold, or wait), what it acts on (element or x/y for click, key and optional duration_ms 50-5000 for hold, optional duration_ms for wait), and an expectation (optional for hold/wait).", Required: true},
+			{Name: "steps", Type: "array", Description: "The steps in order, each with a method (click, type, press, scroll, hold, wait, hover, select, drag, or wheel), target fields (element or x/y, to_x/to_y for drag, delta_y for wheel, value for select, key and duration_ms 50-5000 for hold), and optional expectation.", Required: true},
 		},
 		Classes: []contract.PermissionClass{contract.ClassNetwork, contract.ClassExecute},
 	}
@@ -158,7 +178,10 @@ var (
 	directionNames = []string{"direction", "way", "towards"}
 	amountNames    = []string{"amount", "steps_to_scroll", "how_far", "count"}
 	durationNames  = []string{"duration_ms", "durationMs", "duration", "ms"}
-	textNames      = []string{"text", "value", "content", "input", "to_type"}
+	toAcrossNames  = []string{"to_x", "toX", "end_x", "endX"}
+	toDownNames    = []string{"to_y", "toY", "end_y", "endY"}
+	deltaYNames    = []string{"delta_y", "deltaY", "wheel_y", "delta"}
+	textNames      = []string{"text", "value", "option", "label", "content", "input", "to_type"}
 	methodNames    = []string{"method", "action", "kind", "do"}
 )
 
@@ -203,6 +226,9 @@ func readWrittenSteps(items []json.RawMessage) ([]writtenStep, error) {
 		step.Text, _ = fields.Text(textNames...)
 		step.Key, _ = fields.Text(keyNames...)
 		step.DurationMS, step.WroteDuration = fields.Number(durationNames...)
+		step.ToAcross, step.WroteToAcross = fields.Number(toAcrossNames...)
+		step.ToDown, step.WroteToDown = fields.Number(toDownNames...)
+		step.DeltaY, step.WroteDeltaY = fields.Number(deltaYNames...)
 		if step.Method == "" {
 			step.Method = theMethodItCarries(step)
 		}
@@ -274,9 +300,16 @@ func actStep(step writtenStep) contract.ActStep {
 		}
 		built.DurationMS = duration
 	}
-	if step.Method == MethodClick && step.Target.AtPoint() {
+	if (step.Method == MethodClick || step.Method == MethodHover || step.Method == MethodDrag || step.Method == MethodWheel) && step.Target.AtPoint() {
 		across, down := step.Target.Across, step.Target.Down
 		built.Across, built.Down = &across, &down
+	}
+	if step.Method == MethodDrag && step.WroteToAcross && step.WroteToDown {
+		toAcross, toDown := step.ToAcross, step.ToDown
+		built.ToAcross, built.ToDown = &toAcross, &toDown
+	}
+	if step.Method == MethodWheel {
+		built.DeltaY = step.DeltaY
 	}
 	return built
 }
@@ -314,12 +347,40 @@ func checkStep(at int, step writtenStep) error {
 			return fmt.Errorf("step %d cannot wait on the page: %w", at+1, err)
 		}
 		return nil
+	case MethodHover, MethodSelect, MethodDrag, MethodWheel:
+		return checkHumanStep(at, step)
 	default:
-		return fmt.Errorf("step %d asks for %q, which is not a method this tool knows, so use click, type, press, scroll, hold, or wait",
+		return fmt.Errorf("step %d asks for %q, which is not a method this tool knows, so use click, type, press, scroll, hold, wait, hover, select, drag, or wheel",
 			at+1, step.Method)
 	}
 	if err := browserclick.NeedExpectation(step.Fields, step.Expectation, step.WroteExpectation); err != nil {
 		return fmt.Errorf("the batch cannot run step %d: %w", at+1, err)
+	}
+	return nil
+}
+
+// checkHumanStep validates hover, select, drag, and wheel steps.
+func checkHumanStep(at int, step writtenStep) error {
+	switch step.Method {
+	case MethodHover:
+		if err := browserclick.NeedTarget(step.Target); err != nil {
+			return fmt.Errorf("the batch cannot run step %d: %w", at+1, err)
+		}
+	case MethodSelect:
+		if err := browserclick.NeedElement(step.Fields, step.Target.Element, step.Target.WroteElement); err != nil {
+			return fmt.Errorf("the batch cannot run step %d: %w", at+1, err)
+		}
+		if strings.TrimSpace(step.Text) == "" {
+			return fmt.Errorf("step %d names no option value or label to select", at+1)
+		}
+	case MethodDrag:
+		if !step.Target.AtPoint() || !step.WroteToAcross || !step.WroteToDown {
+			return fmt.Errorf("step %d drag needs x, y, to_x, and to_y pixel coordinates", at+1)
+		}
+	case MethodWheel:
+		if !step.WroteDeltaY || step.DeltaY == 0 {
+			return fmt.Errorf("step %d wheel needs a non-zero delta_y pixel amount", at+1)
+		}
 	}
 	return nil
 }

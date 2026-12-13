@@ -168,6 +168,59 @@ describe("running a short batch of steps", () => {
     const stillAlive = await worker.result("read", { ask: "1 + 1" });
     expect(stillAlive["answer"]).toBe("2");
   });
+
+  it("supports human hover, select, drag, and wheel steps inside act batches", async () => {
+    await worker.result("open", { url: site.page("no-change-on-click.html") });
+    await worker.result("read", {
+      ask: `(() => {
+        window.__human = { hovered: false, dragged: [], wheeled: 0, chosen: '' };
+        const sel = document.createElement('select');
+        sel.setAttribute('aria-label', 'Color');
+        sel.innerHTML = '<option value="red">Red</option><option value="blue">Blue</option>';
+        sel.addEventListener('change', () => { window.__human.chosen = sel.value; });
+        document.body.appendChild(sel);
+        const box = document.createElement('div');
+        box.style.cssText = 'position:fixed;left:40px;top:40px;width:240px;height:240px;background:#ccc;';
+        box.addEventListener('mouseenter', () => { window.__human.hovered = true; });
+        box.addEventListener('mousedown', (e) => { window.__human.dragged.push(['down', Math.round(e.clientX), Math.round(e.clientY)]); });
+        box.addEventListener('mouseup', (e) => { window.__human.dragged.push(['up', Math.round(e.clientX), Math.round(e.clientY)]); });
+        box.addEventListener('wheel', (e) => { window.__human.wheeled += e.deltaY; });
+        document.body.appendChild(box);
+        return 'ready';
+      })()`,
+    });
+    const fresh = await worker.result("read", {});
+    const selectRef = refFor(fresh, "Color");
+
+    const result = await worker.result("act", {
+      steps: [
+        { method: "hover", x: 100, y: 100 },
+        { method: "select", ref: selectRef, text: "blue" },
+        { method: "drag", x: 80, y: 80, toX: 200, toY: 160 },
+        { method: "wheel", x: 150, y: 150, deltaY: -120 },
+      ],
+    });
+    const diffs = result["diffs"] as Diff[];
+    expect(diffs).toHaveLength(4);
+    for (const diff of diffs) {
+      expect(diff.expectationMet).toBe(true);
+    }
+
+    const after = await worker.result("read", { ask: "window.__human" });
+    const state = JSON.parse(String(after["answer"])) as {
+      hovered: boolean;
+      chosen: string;
+      dragged: Array<[string, number, number]>;
+      wheeled: number;
+    };
+    expect(state.hovered).toBe(true);
+    expect(state.chosen).toBe("blue");
+    expect(state.dragged).toHaveLength(2);
+    expect(state.dragged[0]?.[0]).toBe("down");
+    expect(state.dragged[1]?.[0]).toBe("up");
+    expect(state.dragged[1]?.[1]).toBeGreaterThan(150);
+    expect(state.wheeled).toBe(-120);
+  });
 });
 
 describe("filling in a login from the vault", () => {

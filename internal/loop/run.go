@@ -153,6 +153,9 @@ type run struct {
 	testImprovedThisRound      bool
 	browserProbesWithoutAction int
 	browserProbeNudged         bool
+	recentPictures             []labeledPicture
+	visualCriticRefusals       int
+	visualCriticPassedHash     string
 	thingsRead                 map[string]bool
 	// thingsSaid is every answer a look or a command has given this task, so
 	// that one that says something new counts as a look at something new.

@@ -90,3 +90,22 @@ func TestALooksCheckWithoutABrowserSaysSo(t *testing.T) {
 		t.Errorf("the refusal does not say the browser is missing")
 	}
 }
+
+func TestALooksCheckFailsOnClippedOrOverlappingUI(t *testing.T) {
+	page, resize, shot, read := theLooksTools(t,
+		"App\nthe page answered: 0\n",
+		"App\nthe page answered: \"clip: #engine-box overflows by 18px\"\n",
+		"App\nthe page answered: 0\n")
+	built := aTaskWhoseDoneLineIsChecked(t, "The HUD fits cleanly. [looks: http://127.0.0.1:8097 at 1440, 768, 390]",
+		[]testkit.Step{answerStep("There is clipping. What should I do?")}, page, resize, shot, read)
+
+	outcome := built.ask(t, "prove the sizes")
+
+	if outcome.Status != contract.StatusWaiting {
+		t.Fatalf("the task ended %q, want waiting after clipping refusal", outcome.Status)
+	}
+	requests := requestsJoined(built.model.Requests())
+	if !strings.Contains(requests, "at 768 UI elements clip or overlap: #engine-box overflows by 18px") {
+		t.Errorf("expected refusal to name width and clipping detail:\n%s", requests)
+	}
+}

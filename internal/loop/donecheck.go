@@ -74,7 +74,7 @@ func (running *run) doneCheck(ctx context.Context) (string, error) {
 		running.mechanicalRefusals++
 		return problem, nil
 	}
-	return "", nil
+	return running.critiqueThePictures(ctx, held)
 }
 
 // takeTheLineOnItsProof lets a done line stand on the result the model named

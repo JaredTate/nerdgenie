@@ -159,7 +159,7 @@ describe("checking the parameters of each method", () => {
     [
       "act with a step whose method cannot be batched",
       '{"jsonrpc":"2.0","id":7,"method":"act","params":{"steps":[{"method":"open","url":"https://example.com/"}]}}',
-      'Step 1 of the act method used the method "open", and a step may only be click, type, press, scroll, hold, or wait.',
+      'Step 1 of the act method used the method "open", and a step may only be click, type, press, scroll, hold, wait, hover, select, drag, or wheel.',
     ],
     [
       "act with a hold step missing its key",
@@ -223,9 +223,9 @@ describe("checking the parameters of each method", () => {
     });
   }
 
-  it("accepts a full act batch including hold and wait steps", () => {
+  it("accepts a full act batch including hold, wait, hover, select, drag, and wheel steps", () => {
     const parsed = parseLine(
-      '{"jsonrpc":"2.0","id":7,"method":"act","params":{"steps":[{"method":"click","ref":"e3","expectation":"the box takes focus"},{"method":"type","ref":"e3","text":"Nine years of DigiByte."},{"method":"hold","key":"w","durationMs":400},{"method":"wait","durationMs":250}]}}',
+      '{"jsonrpc":"2.0","id":7,"method":"act","params":{"steps":[{"method":"click","ref":"e3","expectation":"the box takes focus"},{"method":"type","ref":"e3","text":"Nine years of DigiByte."},{"method":"hold","key":"w","durationMs":400},{"method":"wait","durationMs":250},{"method":"hover","ref":"e4"},{"method":"select","ref":"e5","text":"us"},{"method":"drag","x":100,"y":120,"toX":240,"toY":180},{"method":"wheel","x":150,"y":160,"deltaY":120}]}}',
     );
     expect(parsed.kind).toBe("request");
   });

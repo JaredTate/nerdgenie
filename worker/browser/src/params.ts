@@ -197,6 +197,54 @@ function checkWait(params: Record<string, unknown>): void {
   checkExpectation(params, "wait");
 }
 
+function checkHover(params: Record<string, unknown>): void {
+  const hasRef = params["ref"] !== undefined;
+  const hasPoint = params["x"] !== undefined || params["y"] !== undefined;
+  if (hasRef && hasPoint) {
+    throw wrongParameters('The hover method takes either a ref or x and y, not both.');
+  }
+  if (!hasRef && !hasPoint) {
+    throw wrongParameters('The hover method needs either a ref, such as "e7", or x and y coordinates.');
+  }
+  if (hasRef) {
+    requiredText(params, "ref", 'The hover method needs a ref, such as "e7".');
+  } else {
+    checkPoint(params);
+  }
+  checkExpectation(params, "hover");
+}
+
+function checkSelect(params: Record<string, unknown>): void {
+  requiredText(params, "ref", 'The select method needs a ref, such as "e5".');
+  requiredText(params, "text", 'The select method needs text naming the option value or label to select.');
+  checkExpectation(params, "select");
+}
+
+function checkDrag(params: Record<string, unknown>): void {
+  for (const name of ["x", "y", "toX", "toY"] as const) {
+    const value = params[name];
+    if (typeof value !== "number" || !Number.isInteger(value)) {
+      throw wrongParameters(
+        `The drag method needs ${name} to be a whole number of CSS pixels, and this was ${describeValue(value)}.`,
+      );
+    }
+  }
+  checkExpectation(params, "drag");
+}
+
+function checkWheel(params: Record<string, unknown>): void {
+  const deltaY = params["deltaY"];
+  if (typeof deltaY !== "number" || !Number.isFinite(deltaY) || deltaY === 0) {
+    throw wrongParameters(
+      `The wheel method needs a non-zero numeric deltaY, and this was ${describeValue(deltaY)}.`,
+    );
+  }
+  if (params["x"] !== undefined || params["y"] !== undefined) {
+    checkPoint(params);
+  }
+  checkExpectation(params, "wheel");
+}
+
 /** Check one step of an act batch, and say which step went wrong. */
 function checkActStep(step: unknown, position: number): void {
   const place = `Step ${position} of the act method`;
@@ -207,7 +255,7 @@ function checkActStep(step: unknown, position: number): void {
   const method = fields["method"];
   if (!STEP_METHOD_NAMES.includes(method as StepMethodName)) {
     throw wrongParameters(
-      `${place} used the method ${describeValue(method)}, and a step may only be click, type, press, scroll, hold, or wait.`,
+      `${place} used the method ${describeValue(method)}, and a step may only be click, type, press, scroll, hold, wait, hover, select, drag, or wheel.`,
     );
   }
   try {
@@ -215,6 +263,14 @@ function checkActStep(step: unknown, position: number): void {
       checkHold(fields);
     } else if (method === "wait") {
       checkWait(fields);
+    } else if (method === "hover") {
+      checkHover(fields);
+    } else if (method === "select") {
+      checkSelect(fields);
+    } else if (method === "drag") {
+      checkDrag(fields);
+    } else if (method === "wheel") {
+      checkWheel(fields);
     } else {
       checkParams(method as MethodName, fields);
     }

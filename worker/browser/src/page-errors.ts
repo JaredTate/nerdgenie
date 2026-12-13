@@ -19,7 +19,16 @@ import type { Page, Request, Response } from "playwright-core";
 import { MAX_PAGE_ERROR_CHARS, MAX_PAGE_ERRORS } from "./limits.js";
 
 /** The kinds of load whose failure breaks the page rather than decorating it. */
-const LOADS_WORTH_NOTING: ReadonlySet<string> = new Set(["document", "script", "stylesheet"]);
+const LOADS_WORTH_NOTING: ReadonlySet<string> = new Set(["document", "script", "stylesheet", "fetch", "xhr"]);
+
+/** Benign icon requests that browsers trigger automatically and never indicate an app bug. */
+function isBenignIconRequest(url: string): boolean {
+  try {
+    return new URL(url).pathname.endsWith("/favicon.ico");
+  } catch {
+    return url.endsWith("/favicon.ico");
+  }
+}
 
 /**
  * The console line Chrome prints for every failed load. It is left out because
@@ -54,14 +63,14 @@ export class PageErrorBook {
       }
     });
     page.on("requestfailed", (request: Request) => {
-      if (LOADS_WORTH_NOTING.has(request.resourceType())) {
+      if (LOADS_WORTH_NOTING.has(request.resourceType()) && !isBenignIconRequest(request.url())) {
         const why = request.failure()?.errorText ?? "no reason given";
         this.note(page, `${request.resourceType()} ${request.url()} failed to load: ${why}`);
       }
     });
     page.on("response", (response: Response) => {
       const request = response.request();
-      if (response.status() >= 400 && LOADS_WORTH_NOTING.has(request.resourceType())) {
+      if (response.status() >= 400 && LOADS_WORTH_NOTING.has(request.resourceType()) && !isBenignIconRequest(request.url())) {
         this.note(page, `${request.resourceType()} ${request.url()} answered ${response.status()}`);
       }
     });

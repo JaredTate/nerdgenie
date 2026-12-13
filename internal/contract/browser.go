@@ -179,7 +179,13 @@ type ActStep struct {
 	// Down is how far from the top of the viewport that point is, in whole CSS
 	// pixels, a pointer for the same reason, and y on the wire.
 	Down *int `json:"y,omitempty"`
-	// Text is what to type, when the method is "type".
+	// ToAcross is the drag destination x coordinate in whole CSS pixels.
+	ToAcross *int `json:"toX,omitempty"`
+	// ToDown is the drag destination y coordinate in whole CSS pixels.
+	ToDown *int `json:"toY,omitempty"`
+	// DeltaY is the vertical mouse wheel delta in pixels for wheel steps.
+	DeltaY int `json:"deltaY,omitempty"`
+	// Text is what to type or select, when the method is "type" or "select".
 	Text string `json:"text,omitempty"`
 	// Key is the key to press, when the method is "press".
 	Key string `json:"key,omitempty"`

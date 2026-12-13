@@ -247,3 +247,38 @@ func TestHoldAndWaitStepsRunWithOptionalExpectationAndBounds(t *testing.T) {
 		}
 	}
 }
+
+// TestHumanActionsHoverSelectDragAndWheel proves hover, select, drag, and wheel
+// ride cleanly in a batch with optional expectations and reject missing fields.
+func TestHumanActionsHoverSelectDragAndWheel(t *testing.T) {
+	tool, _ := newTool(t)
+
+	output, err := run(t, tool, map[string]any{
+		"intent": "operate dropdowns, hover menus, orbit drag, and zoom wheel",
+		"steps": []any{
+			map[string]any{"method": "hover", "element": "e2"},
+			map[string]any{"method": "hover", "x": 100, "y": 200},
+			map[string]any{"method": "select", "element": "e5", "value": "blue"},
+			map[string]any{"method": "drag", "x": 100, "y": 100, "to_x": 260, "to_y": 180},
+			map[string]any{"method": "wheel", "x": 200, "y": 200, "delta_y": -120},
+		},
+	})
+	if err != nil {
+		t.Fatalf("human action batch failed: %v", err)
+	}
+	if strings.Count(output.Text, "what was expected happened") != 5 {
+		t.Errorf("expected all 5 human action steps to pass:\n%s", output.Text)
+	}
+
+	for _, broken := range []map[string]any{
+		{"method": "hover"},
+		{"method": "select", "element": "e5"},
+		{"method": "select", "value": "blue"},
+		{"method": "drag", "x": 10, "y": 20},
+		{"method": "wheel", "x": 10, "y": 20},
+	} {
+		if _, err := run(t, tool, map[string]any{"intent": "bad human step", "steps": []any{broken}}); err == nil {
+			t.Errorf("broken human step %v was not refused", broken)
+		}
+	}
+}

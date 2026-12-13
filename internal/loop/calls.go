@@ -155,7 +155,8 @@ func (running *run) runAndRecord(ctx context.Context, call contract.ToolCall, as
 		return contract.ToolResult{}, nil, fmt.Errorf("cannot write the result of %s into the record: %w", call.Name, err)
 	}
 	running.noteToolLine(toolLineFor(call, label+" "+summary, failed))
-	for _, line := range running.applyTheMarks(ctx, asked, label, failed) {
+	markFailed := failed || callResultDidNotSucceed(call.Name, text)
+	for _, line := range running.applyTheMarks(ctx, asked, label, markFailed) {
 		text += "\n" + line
 	}
 	running.noteWhatTheResultShows(call, text, failed)

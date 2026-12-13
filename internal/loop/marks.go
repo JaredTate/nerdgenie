@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/JaredTate/nerdgenie/internal/contract"
 	"github.com/JaredTate/nerdgenie/internal/record"
@@ -113,6 +114,29 @@ func (running *run) proveTheLine(ctx context.Context, line int, label string, fa
 		return fmt.Sprintf("done line %d not proved: %s", line, err.Error())
 	}
 	return fmt.Sprintf("done line %d proved by %s", line, label)
+}
+
+// callResultDidNotSucceed reports when a tool returned without a transport
+// error yet its output shows a failure (missed expectation, non-zero shell
+// exit, still-running backgrounded command, or red tests), so inline done and
+// proves marks are not applied prematurely.
+func callResultDidNotSucceed(toolName, text string) bool {
+	trimmed := strings.TrimSpace(text)
+	if strings.HasPrefix(trimmed, "not as expected:") {
+		return true
+	}
+	if toolName == contract.ToolShell {
+		if isStillRunningShell(text) {
+			return true
+		}
+		if code, ok := exitCodeIn(text); ok && code != "0" {
+			return true
+		}
+	}
+	if state, ok := testStateIn(text); ok && state.failed > 0 {
+		return true
+	}
+	return false
 }
 
 // withTheMarkFields adds the two fields to the file tools' specifications, so

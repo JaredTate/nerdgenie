@@ -122,3 +122,36 @@ func specFor(specs []contract.ToolSpec, name string) (contract.ToolSpec, bool) {
 	}
 	return contract.ToolSpec{}, false
 }
+
+// TestNonZeroShellOrRedTestsDoNotMarkDoneOrProved proves that an inline done
+// or proves mark on a shell command that exited non-zero, timed out into the
+// background, or reported failing tests is refused instead of falsely checking
+// off the plan step or done line.
+func TestNonZeroShellOrRedTestsDoNotMarkDoneOrProved(t *testing.T) {
+	shell := scriptedTool(contract.ToolShell,
+		theRedRun,
+		"still running after 10s as p1; poll, tail, or kill it by that id\n",
+		theGreenRun)
+	built := newHarness(t, []testkit.Step{
+		aPlanOfThree(),
+		callStep("Run tests.", callFor("c2", contract.ToolShell, `{"command":"npm test","done":1,"proves":1}`)),
+		callStep("Run slow tests.", callFor("c3", contract.ToolShell, `{"command":"npm test","done":1,"proves":1}`)),
+		callStep("Run green tests.", callFor("c4", contract.ToolShell, `{"command":"npm test","done":1,"proves":1}`)),
+		answerStep("Done. What changed: none. What I checked: tests. What is left: none."),
+	}, scriptedTool(contract.ToolRead, "the notes"), shell)
+
+	outcome := built.ask(t, "prove tests pass")
+
+	afterRed := wholeRequestText(built.model.Requests()[2])
+	if !strings.Contains(afterRed, "step 1 not marked:") || !strings.Contains(afterRed, "done line 1 not proved:") {
+		t.Errorf("red shell run should not mark step 1 or done line 1:\n%s", afterRed)
+	}
+	afterStillRunning := wholeRequestText(built.model.Requests()[3])
+	if !strings.Contains(afterStillRunning, "step 1 not marked:") {
+		t.Errorf("still-running shell should not mark step 1:\n%s", afterStillRunning)
+	}
+	held := built.held(t, outcome.TaskID)
+	if !held.Work.Plan[0].Done || !held.Goal.DoneWhen[0].Done {
+		t.Errorf("green run should have marked step 1 and done line 1: plan=%+v done=%+v", held.Work.Plan, held.Goal.DoneWhen)
+	}
+}

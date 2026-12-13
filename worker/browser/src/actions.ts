@@ -11,7 +11,7 @@
  * appearing. Without that race a single `confirm()` would hang the worker.
  */
 import type { Locator, Page } from "playwright-core";
-import { noSuchReference } from "./errors.js";
+import { noSuchReference, wrongParameters } from "./errors.js";
 import { findRef, type FoundTarget } from "./refs.js";
 import {
   clickHoldMs,
@@ -168,16 +168,23 @@ export async function typeIntoTarget(
   await wait(pauseMs(session.pacing, session.chance));
 }
 
-/** Press one key or key combination. */
+/** Press one key or key combination, turning unknown key names into a parameter error rather than a Chrome crash. */
 export async function pressOneKey(session: Session, page: Page, key: string): Promise<void> {
-  await page.keyboard.press(key);
+  try {
+    await page.keyboard.press(key);
+  } catch (error) {
+    if (error instanceof Error && error.message.includes("Unknown key")) {
+      throw wrongParameters(`The press key "${key}" is not a key Playwright recognizes: ${error.message}`);
+    }
+    throw error;
+  }
   await wait(pauseMs(session.pacing, session.chance));
 }
 
 /**
- * Hold one key down for a real-time stretch, always releasing it on the way out.
- * Games, simulators, and canvas animations read held keys over many animation
- * frames, which a single instant press cannot drive.
+ * Hold one key or "+"-joined chord (such as "Shift+KeyW") down for a real-time
+ * stretch, always releasing pressed keys in reverse order on the way out.
+ * Unknown key names fail cleanly as wrongParameters instead of restarting Chrome.
  */
 export async function holdKey(
   session: Session,
@@ -185,11 +192,25 @@ export async function holdKey(
   key: string,
   durationMs: number,
 ): Promise<void> {
-  await page.keyboard.down(key);
+  const parts = key.split("+").map((part) => part.trim()).filter(Boolean);
+  const pressed: string[] = [];
   try {
+    for (const part of parts) {
+      try {
+        await page.keyboard.down(part);
+      } catch (error) {
+        if (error instanceof Error && error.message.includes("Unknown key")) {
+          throw wrongParameters(`The hold key "${part}" in "${key}" is not a key Playwright recognizes: ${error.message}`);
+        }
+        throw error;
+      }
+      pressed.push(part);
+    }
     await wait(durationMs);
   } finally {
-    await page.keyboard.up(key).catch(() => {});
+    for (const part of pressed.reverse()) {
+      await page.keyboard.up(part).catch(() => {});
+    }
   }
   await wait(pauseMs(session.pacing, session.chance));
 }

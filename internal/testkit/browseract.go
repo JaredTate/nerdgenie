@@ -33,11 +33,9 @@ func (worker *FakeBrowserWorker) oneStep(ctx context.Context, step contract.ActS
 		return worker.Click(ctx, step.Ref, step.Expectation)
 	case "type":
 		return worker.Type(ctx, step.Ref, step.Text, step.Expectation)
-	case "press":
-		return worker.Press(ctx, step.Key, step.Expectation)
 	case "scroll":
 		return worker.Scroll(ctx, step.Direction, step.Amount, step.Expectation)
-	case "hold", "wait":
+	case "press", "hold", "wait":
 		diff, err := worker.Press(ctx, step.Key, step.Expectation)
 		if err == nil && step.Expectation == "" && diff.Wall == nil {
 			diff.ExpectationMet = true

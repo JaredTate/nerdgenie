@@ -296,6 +296,7 @@ func checkStep(at int, step writtenStep) error {
 		if strings.TrimSpace(step.Key) == "" {
 			return fmt.Errorf("step %d names no key to press, so write one such as Enter", at+1)
 		}
+		return nil
 	case MethodScroll:
 		if err := checkScroll(step); err != nil {
 			return fmt.Errorf("step %d cannot scroll the page: %w", at+1, err)

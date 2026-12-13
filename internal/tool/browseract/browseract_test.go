@@ -226,13 +226,14 @@ func TestHoldAndWaitStepsRunWithOptionalExpectationAndBounds(t *testing.T) {
 			map[string]any{"method": "wait", "ms": 500},
 			map[string]any{"key": "ArrowDown", "duration_ms": 800},
 			map[string]any{"duration_ms": 300},
+			map[string]any{"method": "press", "key": "2"},
 		},
 	})
 	if err != nil {
-		t.Fatalf("hold/wait batch failed: %v", err)
+		t.Fatalf("hold/wait/press batch failed: %v", err)
 	}
-	if strings.Count(output.Text, "what was expected happened") != 4 {
-		t.Errorf("expected all 4 hold/wait steps to pass:\n%s", output.Text)
+	if strings.Count(output.Text, "what was expected happened") != 5 {
+		t.Errorf("expected all 5 hold/wait/press steps to pass:\n%s", output.Text)
 	}
 
 	for _, broken := range []map[string]any{

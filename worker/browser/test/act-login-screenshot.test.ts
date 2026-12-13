@@ -137,6 +137,37 @@ describe("running a short batch of steps", () => {
     expect(log[1]?.[1]).toBe("w");
     expect((log[1]?.[2] ?? 0) - (log[0]?.[2] ?? 0)).toBeGreaterThanOrEqual(150);
   });
+
+  it("holds a chorded combo like Shift+KeyW cleanly and turns unknown keys into -32602 without killing Chrome", async () => {
+    await worker.result("open", { url: site.page("no-change-on-click.html") });
+    await worker.result("read", {
+      ask: "(() => { window.__chordLog = []; window.addEventListener('keydown', e => { if (!e.repeat) window.__chordLog.push(['down', e.code, e.shiftKey]); }); window.addEventListener('keyup', e => window.__chordLog.push(['up', e.code])); return 'ok'; })()",
+    });
+
+    const result = await worker.result("act", {
+      steps: [{ method: "hold", key: "Shift+KeyW", durationMs: 120 }],
+    });
+    const diffs = result["diffs"] as Diff[];
+    expect(diffs).toHaveLength(1);
+    expect(diffs[0]?.expectationMet).toBe(true);
+
+    const read = await worker.result("read", { ask: "window.__chordLog" });
+    const log = JSON.parse(String(read["answer"])) as Array<[string, string, boolean?]>;
+    expect(log).toEqual([
+      ["down", "ShiftLeft", true],
+      ["down", "KeyW", true],
+      ["up", "KeyW"],
+      ["up", "ShiftLeft"],
+    ]);
+
+    const bad = await worker.fails("act", {
+      steps: [{ method: "hold", key: "NotARealKey999", durationMs: 100 }],
+    });
+    expect(bad.code).toBe(-32602);
+    // Chrome stays alive after the parameter error
+    const stillAlive = await worker.result("read", { ask: "1 + 1" });
+    expect(stillAlive["answer"]).toBe("2");
+  });
 });
 
 describe("filling in a login from the vault", () => {

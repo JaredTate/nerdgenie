@@ -1,6 +1,7 @@
 package loop
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/JaredTate/nerdgenie/internal/contract"
@@ -33,9 +34,14 @@ const (
 // the dragon reads the dragon and not the yeti. Any other job prints as it
 // always did, and the job's ask is kept whole for `read ask`.
 func (running *run) theJobSummaryOf(held contract.Record) string {
+	currentID := ""
+	if running.task.FromJob != nil {
+		currentID = running.task.FromJob.TaskID
+	}
+	note := setAsideNote(held, currentID)
 	order := workorder.Parse(held.Goal.Ask)
 	if !order.IsWorkOrder {
-		return string(record.Print(held))
+		return string(record.Print(held)) + note
 	}
 	running.jobAsk = held.Goal.Ask
 	view := held
@@ -43,7 +49,29 @@ func (running *run) theJobSummaryOf(held contract.Record) string {
 	if order.Where != "" {
 		view.Goal.Ask += "\nWhere: " + order.Where
 	}
-	return string(record.Print(view)) + "\n" + theSliceOf(order, running.task.Message.Text)
+	return string(record.Print(view)) + "\n" + note + theSliceOf(order, running.task.Message.Text)
+}
+
+// setAsideNote warns a later job task when earlier tasks were deferred so it
+// does not spend its own budget debugging pre-existing failures from them.
+func setAsideNote(held contract.Record, currentTaskID string) string {
+	if currentTaskID == "" {
+		return ""
+	}
+	var earlier []string
+	for _, task := range held.Work.Tasks {
+		if task.TaskID == currentTaskID {
+			break
+		}
+		if !task.Done {
+			earlier = append(earlier, task.TaskID)
+		}
+	}
+	if len(earlier) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("Set-aside earlier tasks: %s (deferred to revisit later). Focus strictly on your current task (%s) and prove it with its own tests; do not spend this task debugging pre-existing failing tests from set-aside tasks.\n",
+		strings.Join(earlier, ", "), currentTaskID)
 }
 
 // theSliceOf writes the sections a task names in full and the others by

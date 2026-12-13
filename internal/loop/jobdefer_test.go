@@ -156,3 +156,32 @@ func TestATaskSetAsideTwiceWaitsForThePerson(t *testing.T) {
 		t.Error("the job never picked the task up itself before setting it aside")
 	}
 }
+
+// TestLaterTaskIsToldAboutSetAsideEarlierTasks proves that when task t1 is
+// deferred and the job moves on to t2, t2's job summary explicitly warns it
+// not to spend t2 debugging t1's pre-existing failures, while t1 itself does
+// not see that note when revisited later.
+func TestLaterTaskIsToldAboutSetAsideEarlierTasks(t *testing.T) {
+	steps, reads, _ := twoGuardStopsOnTheFirstTask()
+	for _, done := range []string{"the terrain is drawn", "the cockpit is built", "the sky is drawn"} {
+		steps = append(steps, closingScript(done)...)
+		steps = append(steps, answerStep("none"))
+		reads = append(reads, "the notes")
+	}
+	steps = append(steps, aReviewReply("Focus on your own task when an earlier one was set aside."))
+	built := newHarness(t, steps, scriptedTool("read", reads...))
+	aJobOfThreeTasks(t, built)
+
+	runTheJobToTheEnd(t, built.loop, built.channel)
+
+	sawForTerrain := false
+	for _, request := range built.model.Requests() {
+		text := wholeRequestText(request)
+		if strings.Contains(text, "Set-aside earlier tasks: t1") && strings.Contains(text, "Focus strictly on your current task (t2)") {
+			sawForTerrain = true
+		}
+	}
+	if !sawForTerrain {
+		t.Errorf("expected task t2's prompt to note set-aside task t1 so t2 does not get pulled into t1's failing tests")
+	}
+}

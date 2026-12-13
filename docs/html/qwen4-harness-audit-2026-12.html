@@ -327,21 +327,20 @@ footer{margin-top:56px;padding-top:18px;border-top:1px solid var(--line);font-fa
         </ul>
       </div>
       <div class="card">
-        <h4>Phases 4&ndash;7: Browser Use, Anti-Loop &amp; Speed</h4>
+        <h4>Phases 4&ndash;8: Browser Use, GPU Safety &amp; Craft</h4>
         <ul>
-          <li><strong>Real-time <code>hold</code> &amp; <code>wait</code> steps</strong> in <code>browser_act</code> (50&ndash;5000ms, safe key release, optional expectation for canvas/WebGL batches; 357/357 Vitest tests pass)</li>
-          <li><strong>Critical visual QA prompt</strong> on every new <code>browser_screenshot</code> to catch clipping, floating parts, and layout defects</li>
-          <li><strong>Persistent <code>browser error:</code></strong> line in Situation until fixed and reloaded clean</li>
-          <li><strong>Single-call <code>task</code> setup</strong> (optional <code>operation</code> + <code>"setup"</code> alias, JSON/multiline <code>text</code> lists)</li>
-          <li><strong>Adaptive <code>ThinkMedium</code> cap</strong> on tools-off reviews, architecture sections, and stall rethinks</li>
-          <li><strong>Stronger anti-looping:</strong> <code>samewall.go</code> catches repeated non-test tool errors even when arguments vary; <code>chrome.ts</code> kills child on failed CDP attach; Task 1 done-checks resolve newly created project folders; bare <code>read ask</code> and multi-term <code>contains X and Y</code> supported</li>
+          <li><strong>Zero-lag <code>hold</code> &amp; <code>wait</code> steps</strong> in <code>browser_act</code> (50&ndash;5000ms, safe key release, skips 3s <code>settle()</code> wait on timed steps, canvas-friendly <code>press</code>)</li>
+          <li><strong>Visual-craft screenshot gate</strong> on every new <code>browser_screenshot</code> rejecting both defects (detached parts, underground cameras) and low-craft placeholders (flat untextured boxes)</li>
+          <li><strong>Linux multi-GPU Chrome offload</strong> (<code>worker/browser/src/gpu.ts</code>): routes WebGL to a discrete render node (or SwiftShader) so a browser fault never crashes the desktop iGPU</li>
+          <li><strong>Persistent <code>browser error:</code></strong> in Situation + <strong>live float-telemetry stall normalization</strong> so polling loops trigger a rethink</li>
+          <li><strong>Single-call <code>task</code> setup</strong>, <strong>adaptive <code>ThinkMedium</code></strong> on tools-off reviews, and <strong>local disconnect retry backoff</strong> (<code>unexpected EOF</code> / <code>connection refused</code>)</li>
         </ul>
       </div>
     </div>
   </section>
 
   <footer>
-    Antigravity &middot; Repo: <code>/home/jared/Code/coeus</code> &middot; Binary: <code>bin/nerdgenie</code> + <code>bin/workers/browser</code> &middot; Active: Single-GPU SC117 (<code>127.0.0.1:19091</code>) running Flight Simulator
+    Antigravity &middot; Repo: <code>/home/jared/Code/coeus</code> &middot; Binary: <code>bin/nerdgenie</code> + <code>bin/workers/browser</code> &middot; Active: Dual-GPU AtomicChat Q8_0 (<code>127.0.0.1:19092</code>, high thinking)
   </footer>
 </div>
 <script>

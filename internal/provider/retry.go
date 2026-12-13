@@ -11,8 +11,10 @@ package provider
 import (
 	"context"
 	"errors"
+	"io"
 	"math"
 	"math/rand/v2"
+	"syscall"
 	"time"
 
 	"github.com/JaredTate/nerdgenie/internal/contract"
@@ -93,7 +95,7 @@ func retryWait(err error, attempt int, jitter float64) (time.Duration, bool) {
 	if errors.As(err, &limited) {
 		return min(max(limited.RetryAfter, 0), maxHonouredRetryAfter), true
 	}
-	if errors.Is(err, contract.ErrStalledStream) {
+	if errors.Is(err, contract.ErrStalledStream) || isTransientDisconnect(err) {
 		return backoffDelay(attempt, jitter), true
 	}
 	failure := providerError{}
@@ -101,6 +103,15 @@ func retryWait(err error, attempt int, jitter float64) (time.Duration, bool) {
 		return backoffDelay(attempt, jitter), true
 	}
 	return 0, false
+}
+
+// isTransientDisconnect reports whether err is a dropped stream or refused
+// socket from a restarting local server that exponential backoff can recover.
+func isTransientDisconnect(err error) bool {
+	return errors.Is(err, io.ErrUnexpectedEOF) ||
+		errors.Is(err, io.EOF) ||
+		errors.Is(err, syscall.ECONNREFUSED) ||
+		errors.Is(err, syscall.ECONNRESET)
 }
 
 // backoffDelay is the wait before the attempt after this one: one second

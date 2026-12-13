@@ -19,6 +19,18 @@ func normalizedFingerprint(text string) string {
 	return fmt.Sprintf("%x", sha256.Sum256([]byte(normalizeVolatile(text))))
 }
 
+// numericPattern matches floating-point numbers in live page telemetry
+// (FPS, coordinates, velocities, angles) so polling an animating page does not
+// reset the progress meter forever while integer step labels stay distinct.
+var numericPattern = regexp.MustCompile(`-?\b\d+\.\d+\b`)
+
+// telemetryFingerprint is the SHA-256 hex digest of a browser_read result after
+// both volatile tokens and live numeric readings are normalized away.
+func telemetryFingerprint(text string) string {
+	cleaned := numericPattern.ReplaceAllString(normalizeVolatile(text), "<num>")
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(cleaned)))
+}
+
 // volatilePatterns are the tokens normalizeVolatile takes out. Each matches a
 // structured, meaningless-on-its-own token; none matches a bare number, so a
 // test count, an exit code or a byte size is left untouched. The clock pattern

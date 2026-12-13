@@ -3,6 +3,8 @@ package loop
 import (
 	"strings"
 	"testing"
+
+	"github.com/JaredTate/nerdgenie/internal/contract"
 )
 
 // theNodeTestRun is what Node's own test runner prints on a run with two
@@ -223,5 +225,25 @@ func TestBrowserPageErrorsPersistInSituationUntilCleared(t *testing.T) {
 	running.noteTheBrowserResult("Flight Simulator\nhttp://127.0.0.1:8092\nno elements\n")
 	if running.pageErrorFact != "" {
 		t.Errorf("clean page reload did not clear pageErrorFact: got %q", running.pageErrorFact)
+	}
+}
+
+// TestRepeatedBrowserReadTelemetryDoesNotResetProgress proves polling live
+// floating-point telemetry with the same read intent does not mask a stall loop.
+func TestRepeatedBrowserReadTelemetryDoesNotResetProgress(t *testing.T) {
+	running := &run{}
+	call := contract.ToolCall{Name: contract.ToolBrowserRead, Input: []byte(`{"intent":"check live flight telemetry","ask":"window.sim"}`)}
+
+	running.noteAReadOfSomethingNew(call)
+	running.noteAResultThatSaysSomethingNew(call, `the page answered: {"airspeed":12.3,"pitch":-0.12,"fps":60.0}`)
+	if !running.progressThisRound {
+		t.Fatalf("first browser_read did not count as progress")
+	}
+
+	running.progressThisRound = false
+	running.noteAReadOfSomethingNew(call)
+	running.noteAResultThatSaysSomethingNew(call, `the page answered: {"airspeed":14.9,"pitch":-0.48,"fps":59.8}`)
+	if running.progressThisRound {
+		t.Errorf("repeated browser_read with only drifting float telemetry falsely reset progress")
 	}
 }

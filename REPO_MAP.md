@@ -1857,6 +1857,7 @@ worker/browser/src/errors.ts
 worker/browser/src/events.ts
 worker/browser/src/expectation.ts
 worker/browser/src/fresh.ts
+worker/browser/src/gpu.ts
 worker/browser/src/limits.ts
 worker/browser/src/lines.ts
 worker/browser/src/log.ts
@@ -1892,6 +1893,7 @@ worker/browser/test/errors.test.ts
 worker/browser/test/expectation.test.ts
 worker/browser/test/frames.test.ts
 worker/browser/test/fresh.test.ts
+worker/browser/test/gpu.test.ts
 worker/browser/test/harness.ts
 worker/browser/test/headless.test.ts
 worker/browser/test/hung-page.test.ts

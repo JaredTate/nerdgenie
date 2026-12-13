@@ -118,6 +118,9 @@ func (running *run) noteAResultThatSaysSomethingNew(call contract.ToolCall, text
 		return
 	}
 	key := normalizedFingerprint(said)
+	if call.Name == contract.ToolBrowserRead {
+		key = telemetryFingerprint(said)
+	}
 	if running.thingsSaid == nil {
 		running.thingsSaid = map[string]bool{}
 	}

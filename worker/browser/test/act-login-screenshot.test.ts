@@ -112,16 +112,21 @@ describe("running a short batch of steps", () => {
       ask: "(() => { window.__holdLog = []; window.addEventListener('keydown', e => { if (!e.repeat) window.__holdLog.push(['down', e.key, performance.now()]); }); window.addEventListener('keyup', e => window.__holdLog.push(['up', e.key, performance.now()])); return 'ok'; })()",
     });
 
+    const startedAt = Date.now();
     const result = await worker.result("act", {
       steps: [
         { method: "hold", key: "w", durationMs: 200 },
         { method: "wait", durationMs: 120 },
       ],
     });
+    const elapsedMs = Date.now() - startedAt;
     const diffs = result["diffs"] as Diff[];
     expect(diffs).toHaveLength(2);
     expect(diffs[0]?.expectationMet).toBe(true);
+    expect(diffs[0]?.settled).toBe(true);
     expect(diffs[1]?.expectationMet).toBe(true);
+    expect(diffs[1]?.settled).toBe(true);
+    expect(elapsedMs).toBeLessThan(2000);
 
     const read = await worker.result("read", { ask: "window.__holdLog" });
     const log = JSON.parse(String(read["answer"])) as Array<[string, string, number]>;

@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -360,5 +362,47 @@ func TestTheCallerSeesEachAttemptsWordsAsTheyArriveAndAResetBetween(t *testing.T
 	events := seen.all()
 	if len(events) < 3 || events[0] != "+Hello " || events[1] != "reset" || strings.Join(events[2:], "") != "+Hello world" {
 		t.Errorf("the caller saw %q, want the first attempt's words, a reset, then the whole reply", events)
+	}
+}
+
+type flakyDisconnectModel struct {
+	failures []error
+	reply    contract.Reply
+}
+
+func (model *flakyDisconnectModel) Name() string       { return "local" }
+func (model *flakyDisconnectModel) ContextLength() int { return 98304 }
+func (model *flakyDisconnectModel) Send(_ context.Context, _ contract.Request, _ func(string)) (contract.Reply, error) {
+	if len(model.failures) > 0 {
+		err := model.failures[0]
+		model.failures = model.failures[1:]
+		return contract.Reply{}, err
+	}
+	return model.reply, nil
+}
+
+// TestTransientLocalDisconnectsAreRetried proves unexpected EOF and connection
+// refused errors from a restarting local server retry with backoff.
+func TestTransientLocalDisconnectsAreRetried(t *testing.T) {
+	clock := newTestClock()
+	options, recorder := testOptions(t, clock)
+	inner := &flakyDisconnectModel{
+		failures: []error{io.ErrUnexpectedEOF, syscall.ECONNREFUSED},
+		reply:    contract.Reply{Text: "back online"},
+	}
+	model := provider.WithRetries(inner, options)
+
+	done := sendInBackground(model, requestWithEverything())
+	for attempt := 1; attempt <= 2; attempt++ {
+		waitForNotes(t, recorder, attempt)
+		waitForSleeper(t, clock, 1)
+		clock.Advance(30 * time.Second)
+	}
+	finished := waitForResult(t, done)
+	if finished.err != nil {
+		t.Fatalf("transient disconnect did not recover: %v", finished.err)
+	}
+	if finished.reply.Text != "back online" {
+		t.Errorf("reply = %q, want back online", finished.reply.Text)
 	}
 }

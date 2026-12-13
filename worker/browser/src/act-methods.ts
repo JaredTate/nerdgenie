@@ -99,6 +99,7 @@ export async function actAndAssert(
   work: (page: Page, before: Snapshot) => Promise<AimedAt | undefined>,
   against?: Snapshot,
   allowNoChange?: boolean,
+  skipSettle?: boolean,
 ): Promise<Diff> {
   const page = session.currentPage();
   session.beginAction();
@@ -107,7 +108,7 @@ export async function actAndAssert(
   await actionOrDialog(session, page, async () => {
     aimedAt = await work(page, before);
   });
-  const settled = await settle(session, page);
+  const settled = skipSettle ? true : await settle(session, page);
   const reading = await readOrSayItCannotBeRead(session, page, {
     visibleOnly: false,
     against: before,
@@ -375,10 +376,16 @@ export async function typeMethod(session: Session, params: Record<string, unknow
 /** Press one key or key combination. */
 export async function pressMethod(session: Session, params: Record<string, unknown>): Promise<Diff> {
   const key = String(params["key"]);
-  return actAndAssert(session, String(params["expectation"] ?? ""), async (page) => {
-    await pressOneKey(session, page, key);
-    return undefined;
-  });
+  return actAndAssert(
+    session,
+    String(params["expectation"] ?? ""),
+    async (page) => {
+      await pressOneKey(session, page, key);
+      return undefined;
+    },
+    undefined,
+    true,
+  );
 }
 
 /**
@@ -413,7 +420,7 @@ export async function dialogMethod(
   });
 }
 
-/** Hold one key down for durationMs, then release it. */
+/** Hold one key down for durationMs, then release it without a 3s settle stall. */
 export async function holdMethod(session: Session, params: Record<string, unknown>): Promise<Diff> {
   const key = String(params["key"]);
   const durationMs = typeof params["durationMs"] === "number" ? params["durationMs"] : DEFAULT_HOLD_MS;
@@ -426,10 +433,11 @@ export async function holdMethod(session: Session, params: Record<string, unknow
     },
     undefined,
     true,
+    true,
   );
 }
 
-/** Pause for durationMs so real-time animations or physics can advance. */
+/** Pause for durationMs so real-time animations or physics advance without a 3s settle stall. */
 export async function waitMethod(session: Session, params: Record<string, unknown>): Promise<Diff> {
   const durationMs = typeof params["durationMs"] === "number" ? params["durationMs"] : DEFAULT_HOLD_MS;
   return actAndAssert(
@@ -440,6 +448,7 @@ export async function waitMethod(session: Session, params: Record<string, unknow
       return undefined;
     },
     undefined,
+    true,
     true,
   );
 }

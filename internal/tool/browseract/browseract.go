@@ -100,8 +100,8 @@ func New(settings Settings) *Tool {
 func (tool *Tool) Spec() contract.ToolSpec {
 	return contract.ToolSpec{
 		Name: contract.ToolBrowserAct,
-		Description: "Runs a short batch of browser steps, checking each one, and stops at the first that does not do what you expected. " +
-			"A sequence of moves or a form is one call, not one call per click.",
+		Description: "Runs a short batch of browser steps (click, type, press, scroll, hold, wait) in one call, " +
+			"stopping on an unmet expectation. Use hold and wait for timed real-time controls; a sequence of moves or a form is one call.",
 		Fields: []contract.ToolField{
 			{Name: "intent", Type: "string", Description: "What the whole batch is for, in one line.", Required: true},
 			{Name: "steps", Type: "array", Description: "The steps in order, each with a method (click, type, press, scroll, hold, or wait), what it acts on (element or x/y for click, key and optional duration_ms 50-5000 for hold, optional duration_ms for wait), and an expectation (optional for hold/wait).", Required: true},

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Nerd Genie v3 (b5b43fb5) — Single-GPU 13/13 Flight Sim Evaluation</title>
+<style>
+  :root { --bg:#0e1117; --card:#161b22; --border:#2b313a; --text:#e6edf3; --muted:#8b949e; --good:#3fb950; --warn:#d29922; --bad:#f85149; --accent:#58a6ff; }
+  body { margin:0; font:15px/1.55 system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width:1120px; margin:0 auto; padding:28px 20px 60px; }
+  h1 { margin:0 0 8px; font-size:26px; }
+  h2 { margin:28px 0 12px; font-size:18px; border-bottom:1px solid var(--border); padding-bottom:6px; }
+  p.sub { margin:0 0 20px; color:var(--muted); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:12px; margin:16px 0; }
+  .stat { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:14px 16px; }
+  .stat .k { font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+  .stat .v { font-size:24px; font-weight:700; margin-top:4px; }
+  .good { color:var(--good); } .warn { color:var(--warn); } .bad { color:var(--bad); } .accent { color:var(--accent); }
+  table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--border); border-radius:10px; overflow:hidden; margin:12px 0; font-size:14px; }
+  th, td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--border); vertical-align:top; }
+  th { background:#1c2128; font-size:13px; color:var(--muted); }
+  tr:last-child td { border-bottom:none; }
+  .pill { display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; font-weight:600; }
+  .pill.good { background:rgba(63,185,80,.15); color:var(--good); }
+  .pill.warn { background:rgba(210,153,34,.15); color:var(--warn); }
+  .pill.bad { background:rgba(248,81,73,.15); color:var(--bad); }
+  .box { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:16px; margin:12px 0; }
+  ul, ol { margin:8px 0; padding-left:20px; }
+  li { margin:6px 0; }
+  code { background:#21262d; padding:1px 6px; border-radius:5px; font-size:13px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Nerd Genie v3 (<code>b5b43fb5</code>) — Single-GPU 13/13 Flight Sim Evaluation</h1>
+  <p class="sub">Single-GPU SC117 Qwen4-35B-A3B UD-IQ4_XS (<code>think = "low"</code>, <code>card1</code> only) — First full 13/13 completion on one card in 1h 59m.</p>
+
+  <div class="grid">
+    <div class="stat"><div class="k">Tasks Completed</div><div class="v good">13 / 13</div><div class="k">Finished in 1h 59m (0 errors)</div></div>
+    <div class="stat"><div class="k">Unit Tests</div><div class="v good">81 / 81</div><div class="k">0 skipped, 51 ms</div></div>
+    <div class="stat"><div class="k">Visual Critic Catches</div><div class="v accent">5 high-signal</div><div class="k">0 scope bleed, 0 task restarts</div></div>
+    <div class="stat"><div class="k">HUD Layout</div><div class="v good">0 clips</div><div class="k">Clean at 1440px and 1024px</div></div>
+  </div>
+
+  <h2>Progression Across All Four Runs</h2>
+  <table>
+    <thead>
+      <tr><th>Metric / Area</th><th>Dual-GPU Q8 (high)</th><th>SC117 v1 (<code>579e2510</code>)</th><th>SC117 v2 (<code>4e639221</code>)</th><th>SC117 v3 (<code>b5b43fb5</code>)</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><strong>Tasks Finished</strong></td><td>Partial / slow</td><td>t1–t9 (t10 stuck 70m)</td><td>t1–t10 (critic cost ~45m)</td><td><span class="pill good">13 / 13 DONE</span> in 1h 59m</td></tr>
+      <tr><td><strong>t5 / t7 / t9 Speed</strong></td><td>Slow</td><td>Fast / no critic</td><td>13m / 46m / 17m (paced)</td><td><span class="pill good">5.9m / 9.5m / 4.2m</span></td></tr>
+      <tr><td><strong>Cockpit View (1)</strong></td><td>Gear struts in cockpit</td><td>Blank sky</td><td>Blocked by black panel</td><td><span class="pill good">Crystal clear</span> runway, trees, hills, sun, nose cowl</td></tr>
+      <tr><td><strong>Chase Camera (2)</strong></td><td>Followed</td><td>Followed</td><td>Drifted ahead at speed</td><td><span class="pill good">Stays behind tail</span> on ground and in motion</td></tr>
+      <tr><td><strong>Airplane Model</strong></td><td>Inside-out wreck</td><td>Red/white blocks</td><td>Red tube + white planks</td><td><span class="pill good">High-wing Cessna</span> tapered body, prop, cabin, landing lights</td></tr>
+      <tr><td><strong>HUD &amp; Layout</strong></td><td>Compass broke, 0 VSI</td><td>Clipped text, no hints</td><td>0 clips + hint bar</td><td><span class="pill good">0 clips</span> at 1440 &amp; 1024; clean compass &amp; gauges</td></tr>
+      <tr><td><strong>Live Chrome FPS</strong></td><td>60 FPS</td><td>60 FPS</td><td>58–60 FPS</td><td><span class="pill warn">18–36 FPS</span> (headless renderD129; 30M tris from dense pine forest)</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Honest Defects Found in Live Chrome QA (v3)</h2>
+  <div class="box">
+    <ul>
+      <li><strong>Attitude indicator rotates its outer box:</strong> During a 27° bank, the whole rectangular attitude card tilted on screen instead of rotating only the inner horizon inside a fixed frame.</li>
+      <li><strong>Unusual keyboard bindings + no on-screen controls hint:</strong> Throttle is <code>W/S</code> and pitch is <code>PageUp/PageDown</code> (or <code>Numpad 8/2</code>), with no hint strip telling a human player which keys to press.</li>
+      <li><strong>Dense pine forest lowers frame rate:</strong> The full forest looks great visually, but 30.6M triangles pushed headless Chrome down to 18–36 FPS in external/chase views (60 FPS reported only on light frames).</li>
+      <li><strong>Harness discovery:</strong> In <code>t13</code>, the browser worker's daily action budget hit <code>299 / 300</code> on a 2-hour 13-task job (<code>r25</code>). Consider raising or per-job-scoping the localhost action budget next.</li>
+    </ul>
+  </div>
+</main>
+</body>
+</html>

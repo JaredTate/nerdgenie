@@ -2,6 +2,7 @@ package browser
 
 import (
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -34,10 +35,10 @@ func newDailyBudget(clock contract.Clock, limit int) *dailyBudget {
 
 // charge spends actions from one hostname's budget for today, and refuses the
 // call when there are not that many left, saying the number and when the budget
-// comes back. A call with no hostname behind it, which is a page that has not
-// been opened yet, is not charged to anybody.
+// comes back. A call with no hostname behind it, or against a loopback server
+// on this machine, is not charged to anybody.
 func (budget *dailyBudget) charge(hostname string, actions int) error {
-	if hostname == "" || actions <= 0 {
+	if hostname == "" || actions <= 0 || isLoopbackHost(hostname) {
 		return nil
 	}
 	budget.guard.Lock()
@@ -74,4 +75,12 @@ func (budget *dailyBudget) spent(hostname string) int {
 func resetsAt(now time.Time) time.Time {
 	year, month, day := now.Date()
 	return time.Date(year, month, day, 0, 0, 0, 0, now.Location()).AddDate(0, 0, 1)
+}
+
+// isLoopbackHost reports whether hostname names a local server on this machine,
+// which is exempt from the daily external-site action cap so long local QA runs
+// cannot lock themselves out.
+func isLoopbackHost(hostname string) bool {
+	cleaned := strings.Trim(strings.ToLower(strings.TrimSpace(hostname)), "[]")
+	return cleaned == "localhost" || cleaned == "127.0.0.1" || cleaned == "::1"
 }

@@ -13,8 +13,10 @@
 // on each, because a browser has one window.
 //
 // Three rules from the design are kept here rather than in the worker. Each
-// site gets a daily budget of actions, counted per hostname on the clock, and a
-// call past it is refused with the number and the time the budget resets. A
+// external site gets a daily budget of actions, counted per hostname on the
+// clock, and a call past it is refused with the number and the time the budget
+// resets; loopback servers on this machine (localhost, 127.0.0.1, ::1) are
+// exempt so long local build-and-QA jobs never lock themselves out. A
 // login never shows the model a secret: the vault hands over the credential,
 // this package checks that the page is on one of the entry's own domains, makes
 // a fresh two-factor code, and the worker types all three itself, so that no

@@ -136,3 +136,45 @@ func TestOneSiteIsOneEntryWhicheverWayItIsWritten(t *testing.T) {
 		}
 	}
 }
+
+// Local development servers on loopback never hit the daily anti-spam cap so
+// long multi-task QA runs on localhost cannot lock themselves out, while any
+// external host (including deceptive subdomains like localhost.example.com)
+// still stays under the daily cap.
+func TestLoopbackHostsAreExemptFromTheDailyBudget(t *testing.T) {
+	budget := newDailyBudget(testkit.NewFakeClock(theTestMoment), 2)
+	for _, host := range []string{"localhost", "127.0.0.1", "::1", "[::1]", "LOCALHOST"} {
+		for round := 0; round < 10; round++ {
+			if err := budget.charge(host, 5); err != nil {
+				t.Fatalf("loopback host %q was refused on round %d: %v", host, round, err)
+			}
+		}
+		if got := budget.spent(host); got != 0 {
+			t.Fatalf("loopback host %q recorded %d spent actions, want 0", host, got)
+		}
+	}
+	for _, external := range []string{"localhost.example.com", "127.0.0.1.nip.io", "example.com"} {
+		if err := budget.charge(external, 2); err != nil {
+			t.Fatalf("external host %q failed within limit: %v", external, err)
+		}
+		if err := budget.charge(external, 1); err == nil {
+			t.Fatalf("external host %q should have been refused past limit", external)
+		}
+	}
+}
+
+// FuzzIsLoopbackHost proves loopback classification never panics and never
+// exempts external domain names.
+func FuzzIsLoopbackHost(f *testing.F) {
+	f.Add("localhost")
+	f.Add("127.0.0.1")
+	f.Add("::1")
+	f.Add("[::1]")
+	f.Add("localhost.evil.com")
+	f.Add("example.com")
+	f.Fuzz(func(t *testing.T, host string) {
+		if isLoopbackHost(host) && strings.Contains(strings.ToLower(host), ".com") {
+			t.Errorf("external domain %q must never be treated as loopback", host)
+		}
+	})
+}

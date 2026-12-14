@@ -220,6 +220,7 @@ docs/briefs/wave-9/9.3-a-belief-written-once.md
 docs/briefs/wave-9/COMMON.md
 docs/html/build.ts
 docs/html/flight-sim-v2-eval-2026-12.html
+docs/html/flight-sim-v3-eval-2026-12.html
 docs/html/harness-v2.html
 docs/html/nerdgenie-plan.html
 docs/html/nerdgenie.html

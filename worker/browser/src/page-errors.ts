@@ -50,13 +50,31 @@ function oneLine(text: string): string {
     : `${flat.slice(0, MAX_PAGE_ERROR_CHARS)}...`;
 }
 
+/** Pull the first source stack frame (e.g. "at fn (url:line:col)") from an Error stack. */
+function firstStackFrame(stack: string | undefined): string {
+  if (!stack) {
+    return "";
+  }
+  for (const raw of stack.split("\n")) {
+    const trimmed = raw.trim();
+    if (trimmed.startsWith("at ")) {
+      return trimmed;
+    }
+  }
+  return "";
+}
+
 /** The errors of every page the worker watches. */
 export class PageErrorBook {
   private readonly pages = new Map<Page, ErrorsOnOnePage>();
 
   /** Start listening to one page. */
   watch(page: Page): void {
-    page.on("pageerror", (problem) => this.note(page, `script error: ${problem.message}`));
+    page.on("pageerror", (problem) => {
+      const frame = firstStackFrame(problem.stack);
+      const detail = frame ? `${problem.message} (${frame})` : problem.message;
+      this.note(page, `script error: ${detail}`);
+    });
     page.on("console", (message) => {
       if (message.type() === "error" && !message.text().startsWith(CHROME_LOAD_FAILURE_LINE)) {
         this.note(page, `console error: ${message.text()}`);

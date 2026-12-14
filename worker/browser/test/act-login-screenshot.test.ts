@@ -221,6 +221,35 @@ describe("running a short batch of steps", () => {
     expect(state.dragged[1]?.[1]).toBeGreaterThan(150);
     expect(state.wheeled).toBe(-120);
   });
+
+  it("normalizes common lowercase key aliases like ctrl+k, shift+w, esc, and space in press and hold", async () => {
+    await worker.result("open", { url: site.page("simple.html") });
+    await worker.result("read", {
+      ask: `(() => {
+        window.__keys = [];
+        window.addEventListener("keydown", (e) => {
+          window.__keys.push((e.ctrlKey ? "Ctrl+" : "") + (e.shiftKey ? "Shift+" : "") + e.key);
+        });
+        return "ready";
+      })()`,
+    });
+    const result = await worker.result("act", {
+      steps: [
+        { method: "press", key: "ctrl+k" },
+        { method: "press", key: "esc" },
+        { method: "press", key: "space" },
+        { method: "hold", key: "shift+w", durationMs: 80 },
+      ],
+    });
+    const diffs = result["diffs"] as Diff[];
+    expect(diffs).toHaveLength(4);
+    const after = await worker.result("read", { ask: "window.__keys" });
+    const keys = JSON.parse(String(after["answer"])) as string[];
+    expect(keys.some((k) => k === "Ctrl+k" || k === "Ctrl+K")).toBe(true);
+    expect(keys).toContain("Escape");
+    expect(keys).toContain(" ");
+    expect(keys.some((k) => k === "Shift+w" || k === "Shift+W")).toBe(true);
+  });
 });
 
 describe("filling in a login from the vault", () => {

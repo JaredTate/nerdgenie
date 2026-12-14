@@ -168,10 +168,56 @@ export async function typeIntoTarget(
   await wait(pauseMs(session.pacing, session.chance));
 }
 
+/** Common lowercase modifier and key aliases mapped to Playwright key names. */
+const KEY_ALIASES: Readonly<Record<string, string>> = {
+  ctrl: "Control",
+  control: "Control",
+  shift: "Shift",
+  alt: "Alt",
+  option: "Alt",
+  meta: "Meta",
+  cmd: "Meta",
+  command: "Meta",
+  super: "Meta",
+  esc: "Escape",
+  escape: "Escape",
+  enter: "Enter",
+  return: "Enter",
+  space: "Space",
+  spacebar: "Space",
+  tab: "Tab",
+  backspace: "Backspace",
+  del: "Delete",
+  delete: "Delete",
+  up: "ArrowUp",
+  down: "ArrowDown",
+  left: "ArrowLeft",
+  right: "ArrowRight",
+  pgup: "PageUp",
+  pageup: "PageUp",
+  pgdn: "PageDown",
+  pagedown: "PageDown",
+  home: "Home",
+  end: "End",
+};
+
+/** Normalize a key or "+"-joined chord (e.g. "ctrl+shift+r" -> "Control+Shift+r") for Playwright. */
+export function normalizeKeyCombo(key: string): string {
+  return key
+    .split("+")
+    .map((raw) => {
+      const part = raw.trim();
+      return KEY_ALIASES[part.toLowerCase()] ?? part;
+    })
+    .filter(Boolean)
+    .join("+");
+}
+
 /** Press one key or key combination, turning unknown key names into a parameter error rather than a Chrome crash. */
 export async function pressOneKey(session: Session, page: Page, key: string): Promise<void> {
+  const normalized = normalizeKeyCombo(key);
   try {
-    await page.keyboard.press(key);
+    await page.keyboard.press(normalized);
   } catch (error) {
     if (error instanceof Error && error.message.includes("Unknown key")) {
       throw wrongParameters(`The press key "${key}" is not a key Playwright recognizes: ${error.message}`);
@@ -192,7 +238,7 @@ export async function holdKey(
   key: string,
   durationMs: number,
 ): Promise<void> {
-  const parts = key.split("+").map((part) => part.trim()).filter(Boolean);
+  const parts = normalizeKeyCombo(key).split("+").filter(Boolean);
   const pressed: string[] = [];
   try {
     for (const part of parts) {

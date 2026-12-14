@@ -83,7 +83,8 @@ tokens, never the page's markup.
   report a wall here, because a page can be a login page before any action.
 - `errors` is what went wrong on the page since it last moved to an address, as
   a person with the console open sees it: uncaught script errors as
-  `script error: <message>`, console errors as `console error: <text>`, and the
+  `script error: <message> (<first stack frame>)` when a stack frame is present,
+  console errors as `console error: <text>`, and the
   page, its scripts, its stylesheets, and failed `fetch`/`xhr` API calls (status
   4xx/5xx or failed network loads, ignoring `/favicon.ico`) as
   `<kind> <address> answered <status>` or `<kind> <address> failed to load: <reason>`.
@@ -264,7 +265,10 @@ Response: `{"jsonrpc":"2.0","id":4,"result":{"urlChanged":false,"url":"https://x
 
 ### `press`
 
-Presses one key or key combination, such as `Enter` or `Control+s`.
+Presses one key or key combination, such as `Enter` or `Control+s`. Common
+lowercase modifier and key aliases (`ctrl`, `shift`, `alt`, `meta`/`cmd`, `esc`,
+`enter`, `space`, `tab`, `up`/`down`/`left`/`right`, `pgup`/`pgdn`) are
+normalized automatically for both `press` and `act` `hold` steps.
 
 Request: `{"jsonrpc":"2.0","id":5,"method":"press","params":{"key":"Enter","expectation":"the form is submitted"}}`
 

@@ -46,7 +46,7 @@ describe("what went wrong on a page", () => {
 
   it("names an error a script threw, in the script's own words", async () => {
     const page = await worker.result("open", { url: site.page("broken-page.html") });
-    expect(errorsOf(page)).toContain("script error: the board never drew");
+    expect(errorsOf(page).some((line) => line.startsWith("script error: the board never drew"))).toBe(true);
   });
 
   it("keeps them on the next read and on the next action, the way a console does", async () => {
@@ -70,7 +70,7 @@ describe("what went wrong on a page", () => {
     const page = await worker.result("open", { url: site.page("many-errors.html") });
     const errors = errorsOf(page);
     expect(errors).toHaveLength(MAX_PAGE_ERRORS + 1);
-    expect(errors[0]).toBe("script error: error number 1");
+    expect(errors[0]).toMatch(/^script error: error number 1 \(at /);
     expect(errors[MAX_PAGE_ERRORS]).toBe(`... and ${8 - MAX_PAGE_ERRORS} more errors`);
   });
 
@@ -98,5 +98,22 @@ describe("what went wrong on a page", () => {
     const errors = errorsOf(read);
     expect(errors.some((line) => line.includes("/api/missing-endpoint") && line.includes("404"))).toBe(true);
     expect(errors.some((line) => line.includes("favicon.ico"))).toBe(false);
+  });
+
+  it("includes the source stack frame on uncaught script errors so the file and line are clear", async () => {
+    await worker.result("open", { url: site.page("simple.html") });
+    await worker.result("read", {
+      ask: `(() => {
+        setTimeout(function explodeInDemo() {
+          throw new Error("boom in demo");
+        }, 0);
+        return "scheduled";
+      })()`,
+    });
+    const after = await worker.result("read", {});
+    const errors = (after["errors"] as string[] | undefined) ?? [];
+    const line = errors.find((entry) => entry.includes("boom in demo"));
+    expect(line).toBeDefined();
+    expect(line).toContain("explodeInDemo");
   });
 });

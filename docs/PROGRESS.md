@@ -460,3 +460,14 @@ Built test first across Go (`internal/loop`, `internal/contract`, `internal/tool
 - **Fast-job per-task pace cap (`internal/loop/pace.go`):** Jobs whose finished tasks fall below the 5-minute median floor (or have fewer than two finished tasks) still receive an absolute per-task safety cap (`MaxJobTaskWarn` 30m, `MaxJobTaskCap` 45m).
 
 Test first: `TestVisualCriticRefusesCloseOnFailAndAcceptsAfterFreshFix`, `TestVisualCriticCapsRefusalsSoTaskCannotLoopForever`, `TestVisualCriticRefusalDoesNotBurnDoneNudges`, `TestVisualCriticAcceptsOnPass`, `FuzzParseVisualCriticVerdict`, `TestALooksCheckFailsOnClippedUITextAndNamesTheWidth`, `TestAFastJobTaskWarnsAtThirtyMinutesAndCapsAtFortyFiveMinutes`, `browserstall_test.go`, `FuzzBrowserProbeSequence` in `internal/loop`; `TestBrowserActSupportsHoverSelectDragAndWheel` in `internal/tool/browseract`; `act-login-screenshot.test.ts`, `page-errors.test.ts`, and `wire.test.ts` in `worker/browser`. Full single-GPU evaluation reports live in `docs/html/qwen4-browser-harness-plan-2026-12.html` and `docs/html/flight-sim-v2-eval-2026-12.html`.
+
+
+### Loopback QA budget, JS stack frames, and key alias normalization, 14 December
+
+Built test first after the single-GPU SC117 Flight Simulator v3 run (`b5b43fb5`) completed all 13 of 13 tasks in 1h 59m (`81/81` tests, 0 errors, full report in `docs/html/flight-sim-v3-eval-2026-12.html`) and exposed three general-purpose browser reliability gaps:
+
+- **Loopback exemption from daily site cap (`internal/browser/budget.go`):** `127.0.0.1` hit `299/300` daily actions mid-QA on `t13`. Loopback hosts (`localhost`, `127.0.0.1`, `::1`) are now exempt from the per-site anti-spam cap while external sites keep the exact 300/day cap.
+- **Stack frames on uncaught script errors (`worker/browser/src/page-errors.ts`):** `pageerror` entries now append the first `at ...` frame (`script error: <message> (at file:line:col)`), eliminating multi-round hunts for which file threw a runtime exception.
+- **Lowercase key and modifier alias normalization (`worker/browser/src/actions.ts`):** `normalizeKeyCombo` maps `ctrl`/`shift`/`alt`/`meta`/`cmd`/`esc`/`space`/`enter`/arrow/page aliases to Playwright key names for both `press` and `hold`.
+
+Test first: `TestLoopbackHostsAreExemptFromTheDailyBudget` and `FuzzIsLoopbackHost` in `internal/browser`; `includes the source stack frame on uncaught script errors so the file and line are clear` in `worker/browser/test/page-errors.test.ts`; `normalizes common lowercase key aliases like ctrl+k, shift+w, esc, and space in press and hold` in `worker/browser/test/act-login-screenshot.test.ts`.

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Nerd Genie v2 (4e639221) — Single-GPU Flight Sim Evaluation</title>
+<style>
+  :root { --bg:#0e1117; --card:#161b22; --border:#2b313a; --text:#e6edf3; --muted:#8b949e; --good:#3fb950; --warn:#d29922; --bad:#f85149; --accent:#58a6ff; }
+  body { margin:0; font:15px/1.55 system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width:1080px; margin:0 auto; padding:28px 20px 60px; }
+  h1 { margin:0 0 8px; font-size:26px; }
+  h2 { margin:28px 0 12px; font-size:18px; border-bottom:1px solid var(--border); padding-bottom:6px; }
+  p.sub { margin:0 0 20px; color:var(--muted); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:12px; margin:16px 0; }
+  .stat { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:14px 16px; }
+  .stat .k { font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+  .stat .v { font-size:24px; font-weight:700; margin-top:4px; }
+  .good { color:var(--good); } .warn { color:var(--warn); } .bad { color:var(--bad); } .accent { color:var(--accent); }
+  table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--border); border-radius:10px; overflow:hidden; margin:12px 0; }
+  th, td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--border); vertical-align:top; }
+  th { background:#1c2128; font-size:13px; color:var(--muted); }
+  tr:last-child td { border-bottom:none; }
+  .pill { display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; font-weight:600; }
+  .pill.good { background:rgba(63,185,80,.15); color:var(--good); }
+  .pill.warn { background:rgba(210,153,34,.15); color:var(--warn); }
+  .pill.bad { background:rgba(248,81,73,.15); color:var(--bad); }
+  .box { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:16px; margin:12px 0; }
+  ul { margin:8px 0; padding-left:20px; }
+  li { margin:6px 0; }
+  code { background:#21262d; padding:1px 6px; border-radius:5px; font-size:13px; }
+  a { color:var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Nerd Genie v2 (<code>4e639221</code>) — Single-GPU Flight Sim Evaluation</h1>
+  <p class="sub">Single-GPU SC117 Qwen4-35B-A3B UD-IQ4_XS (<code>think = "low"</code>, <code>card1</code> only, 120-minute window) vs. v1 (<code>579e2510</code>) and Dual-GPU Q8_0.</p>
+
+  <div class="grid">
+    <div class="stat"><div class="k">Unit Tests</div><div class="v good">101 / 101</div><div class="k">0 skipped, 173 ms</div></div>
+    <div class="stat"><div class="k">Live Chrome FPS</div><div class="v good">58 – 60 FPS</div><div class="k">0 HUD clips (1440 &amp; 1024)</div></div>
+    <div class="stat"><div class="k">Visual Critic Catches</div><div class="v accent">12 real defects</div><div class="k">Zero-history vision checks</div></div>
+    <div class="stat"><div class="k">Tasks Reached</div><div class="v warn">t1 – t10 (120m)</div><div class="k">t10 flew takeoff, banks, stall</div></div>
+  </div>
+
+  <h2>Head-to-Head Comparison</h2>
+  <table>
+    <thead>
+      <tr><th>Area</th><th>Dual-GPU Q8 (high)</th><th>Single-GPU SC117 v1</th><th>Single-GPU SC117 v2 (4e639221)</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><strong>Speed &amp; RAM</strong></td><td>Slow, squeezed RAM</td><td>80–124 tok/s, 10–17 GiB free</td><td><span class="pill good">80–122 tok/s</span> 9–15 GiB free, 0 crashes</td></tr>
+      <tr><td><strong>HUD &amp; Layout</strong></td><td>Compass flew off needle, 0 fpm VSI</td><td><code>CRUISE 100%</code> clipped box, no hints</td><td><span class="pill good">0 clips</span> at 1440 &amp; 1024, clean hints bar</td></tr>
+      <tr><td><strong>Flight Controls</strong></td><td><code>Shift+W</code> pulled pitch, dead <code>R</code></td><td>Hair-trigger inverted <code>W</code> (+43° crash)</td><td><span class="pill good">Fixed</span> <code>S</code> up, <code>W</code> down, <code>D</code> bank, <code>F/G/R</code> work</td></tr>
+      <tr><td><strong>Runway &amp; Sky</strong></td><td>Heavy black shadow stripes</td><td>Clean runway &amp; sky</td><td><span class="pill good">Clean</span> edge lights, piano keys, clouds, no shadow bands</td></tr>
+      <tr><td><strong>Cockpit View (1)</strong></td><td>Gear struts poked into cockpit</td><td>Blank sky (missing cockpit)</td><td><span class="pill bad">Still blocked</span> dark panel box hides windshield</td></tr>
+      <tr><td><strong>Chase Camera (2)</strong></td><td>Followed plane</td><td>Followed plane</td><td><span class="pill bad">Moves ahead</span> at 50+ kt, looks down at canopy</td></tr>
+      <tr><td><strong>Airplane Look</strong></td><td>Inside-out wreck</td><td>Intact simple red/white plane</td><td><span class="pill warn">Joined but boxy</span> red cylinder + flat white planks</td></tr>
+      <tr><td><strong>Task Pacing</strong></td><td>Finished slow</td><td><code>t10</code> stuck 70m (no pace cap)</td><td><span class="pill warn">t9 paced out cleanly</span>; critic scope bleed cost ~45m on t5–t9</td></tr>
+    </tbody>
+  </table>
+
+  <h2>What the New Visual Critic Gate Caught Live (12 Catches)</h2>
+  <div class="box">
+    <ul>
+      <li><strong>Real bugs fixed because of the critic:</strong> shadow-camera wedge on runway, off-center runway start, detached rudder slab, floating propeller nacelle, cockpit glare blob, unreadable hint bar, HUD edge overlap.</li>
+      <li><strong>Why t11–t13 did not start in 120m:</strong> On <code>t5</code> (world/runway), the critic failed the screenshot for having <em>"no aircraft"</em> and <em>"no HUD"</em> — features scheduled for <code>t7</code> and <code>t9</code>. On <code>t7</code>, hitting 2 refusals restarted the task and reset the refusal counter, spending 46 minutes on one task.</li>
+    </ul>
+  </div>
+
+  <h2>Next High-ROI Harness Fix (2 Small KISS Edits)</h2>
+  <div class="box">
+    <ol>
+      <li><strong>Scope the Visual Critic to the current task:</strong> Add one line to <code>TheVisualCriticPrompt</code> in <code>internal/loop/visualcritic.go</code>: judge only what this task's done lines claim to build; ignore features left for later tasks.</li>
+      <li><strong>Cap Visual Critic to 1 refusal per task:</strong> Change <code>MaxVisualCriticRefusals</code> from <code>2</code> to <code>1</code> so every visual task gets one crisp catch-and-fix pass without burning 45 minutes or triggering task restarts.</li>
+    </ol>
+  </div>
+</main>
+</body>
+</html>

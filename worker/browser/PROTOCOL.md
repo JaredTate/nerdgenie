@@ -84,11 +84,12 @@ tokens, never the page's markup.
 - `errors` is what went wrong on the page since it last moved to an address, as
   a person with the console open sees it: uncaught script errors as
   `script error: <message>`, console errors as `console error: <text>`, and the
-  page, its scripts and its stylesheets that failed to load or answered an error
-  status as `<kind> <address> answered <status>` or `<kind> <address> failed to
-  load: <reason>`. Other loads are left out, because a missing image breaks
-  nothing. The first five are listed, each cut to two hundred characters, and a
-  last line counts the rest. It is empty when nothing went wrong.
+  page, its scripts, its stylesheets, and failed `fetch`/`xhr` API calls (status
+  4xx/5xx or failed network loads, ignoring `/favicon.ico`) as
+  `<kind> <address> answered <status>` or `<kind> <address> failed to load: <reason>`.
+  Other asset loads such as missing images are left out. The first five are
+  listed, each cut to four hundred characters so shader or stack details survive,
+  and a last line counts the rest. It is empty when nothing went wrong.
 
 ### Diff
 
@@ -218,9 +219,9 @@ it is bounded on its own. `ask` is one expression, at most five hundred
 characters, for the page to answer: the snapshot then carries `answer`, the
 value as JSON cut to two thousand characters, or `the page threw: <message>`,
 or a line saying the page did not answer within the deadline because its own
-script keeps it busy. The ask is evaluated before the snapshot is taken, and the
-page is given time to settle after it the way it is after an action, so the
-outline shows what the ask changed. A question is answered only on a page served from this
+script keeps it busy. The ask is evaluated before the snapshot is taken (awaiting any Promise the
+expression returns), and the page is given time to settle after it the way it is
+after an action, so the outline shows what the ask changed. A question is answered only on a page served from this
 machine (`localhost`, `127.0.0.1`, `[::1]`) or from a file; on any other page
 the read is refused with -32602, because the browser holds the person's logins
 and a script is never run on anyone else's page.
@@ -280,10 +281,16 @@ Response: `{"jsonrpc":"2.0","id":6,"result":{"urlChanged":false,"url":"https://x
 
 ### `act`
 
-Runs a short batch of steps and stops as soon as one expectation fails or the
-page changes underneath the batch. It returns one diff per step that ran, so the
-model can see exactly where the batch stopped. A `click` step says where the way
-the `click` method does: a `ref`, or a point as `x` and `y`.
+Runs a short batch of up to ten steps and stops as soon as one expectation fails
+or the page changes underneath the batch. It returns one diff per step that ran,
+so the model can see exactly where the batch stopped. Each step's `method` may
+be `click`, `type`, `press`, `scroll`, `hold`, `wait`, `hover`, `select`,
+`drag`, or `wheel`. A `click` or `hover` step takes either a `ref` or a viewport
+point (`x`, `y`). A `select` step takes a `ref` and `text` (option value or
+label). A `drag` step takes `x`, `y`, `toX`, and `toY`. A `wheel` step takes a
+non-zero `deltaY` and optional `x`, `y`. Continuous-control steps (`hold`,
+`wait`, `drag`, `wheel`) skip the three-second DOM settle wait so games, 3D
+canvases, and interactive controls stay responsive.
 
 Request: `{"jsonrpc":"2.0","id":7,"method":"act","params":{"steps":[{"method":"click","ref":"e3","expectation":"the box takes focus"},{"method":"type","ref":"e3","text":"Nine years of DigiByte.","expectation":"the box holds the post"}]}}`
 

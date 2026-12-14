@@ -14,20 +14,22 @@ const (
 	// fresh-context visual critic check at task closeout.
 	MaxVisualCriticPictures = 2
 	// MaxVisualCriticRefusals caps how many times the visual critic may send
-	// the builder back so a task can never loop forever on aesthetic nitpicks.
-	MaxVisualCriticRefusals = 2
+	// the builder back so every visual task gets one crisp catch-and-fix pass
+	// without burning a multi-task job's time budget on aesthetic nitpicks.
+	MaxVisualCriticRefusals = 1
 )
 
 // TheVisualCriticPrompt asks a clean, zero-history vision call to judge the
 // latest screenshots against the task goal without sunk-cost builder bias.
 const TheVisualCriticPrompt = `You are an independent visual QA critic inspecting the latest screenshot(s) for this task.
-Judge ONLY what is visibly drawn against the goal and done lines above:
+Judge ONLY what THIS task's goal and done lines claim to build; ignore features scheduled for later tasks.
+Look for concrete visible defects in what this task built:
 - Broken, detached, floating, clipping, or inverted geometry or graphics
-- Blank or obscured views where content should appear
+- Blank or obscured views where this task's content should appear
 - Clipped, overlapping, cut-off, or misaligned text, gauges, labels, or controls
-- Obvious unfinished placeholders or missing elements
+- Obvious unfinished placeholders or missing elements required by this task's done lines
 
-Reply with PASS on line 1 if the screenshots genuinely meet the goal.
+Reply with PASS on line 1 if the screenshots genuinely meet this task's done lines.
 Otherwise reply with FAIL on line 1, followed by concise bullet points naming each concrete defect.
 ` + TheToolsAreOffLine
 
@@ -76,6 +78,7 @@ func (running *run) critiqueThePictures(ctx context.Context, held contract.Recor
 		return "", nil
 	}
 	running.visualCriticRefusals++
+	running.refusedByACheck = true
 	running.recentPictures = nil
 	running.theLoop.logTheQuestion(ctx, running.taskID(), "visual critic", TheVisualCriticPrompt, reply, "refused closeout on visual defects")
 	if running.keeper != nil {

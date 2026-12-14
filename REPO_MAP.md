@@ -222,6 +222,7 @@ docs/html/build.ts
 docs/html/harness-v2.html
 docs/html/nerdgenie-plan.html
 docs/html/nerdgenie.html
+docs/html/qwen4-browser-harness-plan-2026-12.html
 docs/html/qwen4-harness-audit-2026-12.html
 docs/html/work-plan.html
 docs/ideas/2026-09-06-five-ideas.md
@@ -805,6 +806,8 @@ internal/loop/toolline.go
 internal/loop/toolline_test.go
 internal/loop/turn_test.go
 internal/loop/unattended_test.go
+internal/loop/visualcritic.go
+internal/loop/visualcritic_test.go
 internal/loop/window.go
 internal/loop/window_test.go
 internal/loop/workorder.go

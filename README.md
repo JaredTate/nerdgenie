@@ -2,17 +2,17 @@
 
 Nerd Genie is an open-source AI agent that runs on your own Linux machine. You talk to it in a terminal or over Signal on your phone. It works with any language model, big or small, running on your own graphics card or in the cloud, and it does not forget what it is doing, because it keeps a task record instead of re-reading its whole conversation every turn. It drives a real Chrome window, and with a model that can see, it looks at the pages and the games it builds.
 
-**Start here.** `INSTALL.md` gets the program and the local model onto a machine. `SETUP.md` says how to configure it, open the screen, give it work, and read the screen. `PROMPT_TEMPLATE_GUIDE.md` says how to write an ask it can lift, with six worked examples beside it. `NERDGENIE.md` is the plain-words explanation of how it works and why, with a check table that ties every claim to a test.
+**Start here.** `INSTALL.md` gets the program and the local model onto a machine. `SETUP.md` says how to configure it, open the screen, give it work, and read the screen. `PROMPT_TEMPLATE_GUIDE.md` says how to write an ask it can lift, with seven worked examples beside it. `NERDGENIE.md` is the plain-words explanation of how it works and why, with a check table that ties every claim to a test.
 
 ## What it does today
 
 - Builds and tests software on its own for hours: a long ask becomes a job of tasks, each with its own record, run one at a time with a report after each.
-- Uses the browser like a person: opens pages, reads them as an outline, acts by reference, checks that what it expected happened, and reports a page that hangs by the loop that never yields.
-- Sees: with the vision projector loaded, screenshots and picture files reach the model as images, about 800 tokens each.
+- Uses the browser like a person: opens pages, reads them as an outline, acts by reference or point (`click`, `type`, `press`, `scroll`, `hold`, `wait`, `hover`, `select`, `drag`, `wheel`), captures failed `fetch`/`xhr` API calls and console errors, checks that what it expected happened, and reports a page that hangs by the loop that never yields.
+- Sees and critiques its own UI: with the vision projector loaded, screenshots reach the model as images, and an independent zero-history visual critic inspects the latest screenshots before closing a visual task.
 - Keeps its own honest state: a task record shaped like an Army operations order, an append-only event log, and a working context built fresh each call and sized to the model.
-- Watches itself: a progress meter that nudges, rewinds, and stops; a stuck-test line; refusals that say what to write instead; a nightly set of asks measured by a run report.
-- Runs on a 27B model on one graphics card: on this machine, Qwen 3.8 through the TurboQuant llama-server with MTP, about 420 tokens a second of prefill and 60 to 75 of output, and a 90 percent cache share on real work. The same harness drives Opus through Claude Code, GPT through Codex, and any model behind an OpenAI-compatible server such as Ollama.
-- Takes an ask written under six headings, Goal, Where, Done when, Rules, Tasks and Details, and turns it into the job before the model is called: your done lines with their checks, your rules in front of every task, your tasks in order. The harness runs the checks at the end of every task, and the job cannot close while one fails. `PROMPT_TEMPLATE_GUIDE.md` says how to write one; six worked examples sit beside it.
+- Watches itself: a progress meter that nudges, rewinds, and stops; a browser-probe spin-loop guard; fast-job per-task pacing caps; a stuck-test line; refusals that say what to write instead; a nightly set of asks measured by a run report.
+- Runs on local models on one graphics card: tested on Qwen4-35B-A3B (`SC117` UD-IQ4_XS, 80–124 tok/s on a single RX 7900 XTX with vision) and Qwen 3.8 27B through llama-server with MTP. The same harness drives Opus through Claude Code, GPT through Codex, and any model behind an OpenAI-compatible server such as Ollama.
+- Takes an ask written under six headings, Goal, Where, Done when, Rules, Tasks and Details, and turns it into the job before the model is called: your done lines with their checks, your rules in front of every task, your tasks in order. The harness runs the checks at the end of every task, and the job cannot close while one fails. `PROMPT_TEMPLATE_GUIDE.md` says how to write one; seven worked examples sit beside it.
 - Reads a project's own documents the way a person does: `NERDGENIE.md` in the work folder rides in front of every task, and the sections of `ARCHITECTURE.md` and the roots of `REPO_MAP.md` are named at every fresh start so the model reads one section by name instead of a whole file.
 
 ## The idea

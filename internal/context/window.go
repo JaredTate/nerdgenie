@@ -151,8 +151,15 @@ func perTaskFront(input BuildInput, parts recordParts) []contract.Message {
 	if len(input.RecentWork) > 0 {
 		front = append(front, asUserMessage(recentWorkHeading, recentWorkText(input.RecentWork)))
 	}
-	if parts.Stable != "" {
-		front = append(front, asUserMessage(recordFirstHalfHeading, parts.Stable))
+	stable := parts.Stable
+	if stable == "" && input.TaskAsk != "" {
+		stable = splitRecord(contract.Record{
+			Header: contract.Header{Kind: contract.RecordTask},
+			Goal:   contract.Goal{Ask: input.TaskAsk},
+		}).Stable
+	}
+	if stable != "" {
+		front = append(front, asUserMessage(recordFirstHalfHeading, stable))
 	}
 	return front
 }

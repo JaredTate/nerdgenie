@@ -110,6 +110,60 @@ func TestPicturesRideLastAndLeaveNothingBehind(t *testing.T) {
 	}
 }
 
+// TestPicturesDropAfterANonPictureTurn proves that once the model has seen a
+// screenshot and moved on to a non-screenshot tool turn (or replied without
+// tool calls), older screenshots stop riding in the tail so local servers with
+// SWA checkpoints are not stuck re-evaluating past an image chunk on every
+// subsequent coding turn.
+func TestPicturesDropAfterANonPictureTurn(t *testing.T) {
+	builder := newGoldenBuilder(t)
+	input := BuildInput{ContextLength: 24000, Tools: sampleTools(), Record: aRecordWithAPlan()}
+	input.Messages = append(input.Messages, aLookAndItsPicture(1)...)
+
+	withPic, err := builder.Build(t.Context(), input)
+	if err != nil {
+		t.Fatalf("cannot build the prompt right after a screenshot: %v", err)
+	}
+	if theMessageHeaded(withPic, picturesHeading) == "" {
+		t.Fatalf("the prompt immediately after a screenshot lost its %q message", picturesHeading)
+	}
+
+	// Follow the screenshot with a plain coding turn that carries no picture.
+	input.Messages = append(input.Messages,
+		contract.Message{Role: contract.RoleAssistant, Text: "Fixing the HUD.", ToolCalls: []contract.ToolCall{{ID: "call_2", Name: "edit"}}},
+		contract.Message{Role: contract.RoleUser, ToolResults: []contract.ToolResult{{CallID: "call_2", Label: "r2", Text: "edited hud.js"}}},
+	)
+	afterEdit, err := builder.Build(t.Context(), input)
+	if err != nil {
+		t.Fatalf("cannot build the prompt after a non-picture turn: %v", err)
+	}
+	if msg := theMessageHeaded(afterEdit, picturesHeading); msg != "" {
+		t.Errorf("an old screenshot still rides in %q after a non-picture tool turn:\n%s", picturesHeading, msg)
+	}
+	for at, message := range afterEdit.Messages {
+		for _, result := range message.ToolResults {
+			if result.Picture != "" {
+				t.Errorf("message %d still carries a picture after a non-picture turn", at+1)
+			}
+		}
+	}
+
+	// Now take another screenshot, then have the model reply in text (e.g.
+	// before a done-check nudge): the screenshot must drop after that reply too.
+	input.Messages = append(input.Messages, aLookAndItsPicture(3)...)
+	input.Messages = append(input.Messages,
+		contract.Message{Role: contract.RoleAssistant, Text: "The HUD looks clean and all checks pass."},
+		contract.Message{Role: contract.RoleUser, Text: "Done line 2 still needs proof."},
+	)
+	afterReply, err := builder.Build(t.Context(), input)
+	if err != nil {
+		t.Fatalf("cannot build the prompt after a text reply: %v", err)
+	}
+	if msg := theMessageHeaded(afterReply, picturesHeading); msg != "" {
+		t.Errorf("an old screenshot still rides in %q after the model replied:\n%s", picturesHeading, msg)
+	}
+}
+
 // TestTheTailEndsWithTheStepTheModelIsOn: the last thing the model reads is
 // one harness line naming the open step, the newest result and the next step,
 // because the plan regression of 6 September showed the model answers the

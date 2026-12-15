@@ -351,7 +351,11 @@ func screenOfTheTask(ctx context.Context, store contract.Store, number string) (
 		if err := json.Unmarshal(event.Body, &message); err != nil || message.Channel == "" {
 			continue
 		}
-		return screenNamed(message.Channel, message.Sender), true
+		sender := message.Sender
+		if sender == "" && message.Channel == contract.TerminalChannelName {
+			sender = contract.TerminalChannelName
+		}
+		return screenNamed(message.Channel, sender), true
 	}
 	return "", false
 }

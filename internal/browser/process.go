@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -243,12 +244,89 @@ func readLog(complaints io.Reader, note func(format string, arguments ...any)) {
 // display Chrome draws on, the accessibility bridge switched off, and nothing
 // secret. It is built from the list above and never from the caller's whole
 // environment, so a name that is not on the list cannot arrive by accident.
+//
+// When DISPLAY is set and XAUTHORITY is unset or points to a missing file, it
+// discovers the current user's live Xwayland/GDM Xauthority cookie from
+// XDG_RUNTIME_DIR (or /run/user/<uid>) so Chrome does not crash with
+// "Invalid MIT-MAGIC-COOKIE-1 key" when nerdgenie serve runs from a script,
+// SSH, or systemd.
 func workerEnvironment() []string {
 	handed := []string{}
+	display := ""
+	runtimeDir := ""
 	for _, name := range environmentPassedOn {
+		if name == "XAUTHORITY" {
+			continue
+		}
 		if value, set := os.LookupEnv(name); set {
 			handed = append(handed, name+"="+value)
+			if name == "DISPLAY" {
+				display = value
+			} else if name == "XDG_RUNTIME_DIR" {
+				runtimeDir = value
+			}
 		}
 	}
+	if runtimeDir == "" && display != "" {
+		candidate := fmt.Sprintf("/run/user/%d", os.Getuid())
+		if info, err := os.Stat(candidate); err == nil && info.IsDir() {
+			runtimeDir = candidate
+			handed = append(handed, "XDG_RUNTIME_DIR="+runtimeDir)
+		}
+	}
+	if xauth := os.Getenv("XAUTHORITY"); readableNonEmptyFile(xauth) {
+		handed = append(handed, "XAUTHORITY="+xauth)
+	} else if display != "" {
+		if found := discoverXAuthority(runtimeDir); found != "" {
+			handed = append(handed, "XAUTHORITY="+found)
+		} else if raw, set := os.LookupEnv("XAUTHORITY"); set {
+			handed = append(handed, "XAUTHORITY="+raw)
+		}
+	} else if raw, set := os.LookupEnv("XAUTHORITY"); set {
+		handed = append(handed, "XAUTHORITY="+raw)
+	}
 	return append(handed, bridgeOff)
+}
+
+// readableNonEmptyFile reports whether path exists as a non-empty regular file.
+func readableNonEmptyFile(path string) bool {
+	if path == "" {
+		return false
+	}
+	info, err := os.Stat(path)
+	return err == nil && !info.IsDir() && info.Size() > 0
+}
+
+// discoverXAuthority finds the newest live GNOME Xwayland or GDM Xauthority
+// cookie inside runtimeDir (defaulting to /run/user/<uid>).
+func discoverXAuthority(runtimeDir string) string {
+	if runtimeDir == "" {
+		runtimeDir = fmt.Sprintf("/run/user/%d", os.Getuid())
+	}
+	patterns := []string{
+		filepath.Join(runtimeDir, ".mutter-Xwaylandauth.*"),
+		filepath.Join(runtimeDir, "gdm", "Xauthority"),
+	}
+	for _, pattern := range patterns {
+		matches, err := filepath.Glob(pattern)
+		if err != nil {
+			continue
+		}
+		bestPath := ""
+		var bestMod time.Time
+		for _, candidate := range matches {
+			info, err := os.Stat(candidate)
+			if err != nil || info.IsDir() || info.Size() == 0 {
+				continue
+			}
+			if bestPath == "" || info.ModTime().After(bestMod) {
+				bestPath = candidate
+				bestMod = info.ModTime()
+			}
+		}
+		if bestPath != "" {
+			return bestPath
+		}
+	}
+	return ""
 }

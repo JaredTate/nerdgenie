@@ -2,8 +2,10 @@ package loop
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/JaredTate/nerdgenie/internal/contract"
 )
@@ -38,12 +40,50 @@ func (theLoop *Loop) rememberTheJobTask(number string, fromJob *contract.TaskToR
 }
 
 // jobTaskBehind is the job's task a number was run for, and false for a
-// person's own task or one this loop has forgotten.
-func (theLoop *Loop) jobTaskBehind(number string) (contract.TaskToRun, bool) {
+// person's own task or one that has already finished. When the in-memory table
+// is empty after a daemon restart, it falls back to the task's logged inbound
+// message ID ("<jobID>.<taskID>") and confirms the job task is still open.
+func (theLoop *Loop) jobTaskBehind(ctx context.Context, number string) (contract.TaskToRun, bool) {
+	if number == "" {
+		return contract.TaskToRun{}, false
+	}
 	theLoop.guard.Lock()
-	defer theLoop.guard.Unlock()
 	fromJob, known := theLoop.jobTasks[number]
-	return fromJob, known
+	theLoop.guard.Unlock()
+	if known {
+		return fromJob, true
+	}
+	if theLoop.options.Store == nil || theLoop.options.Jobs == nil {
+		return contract.TaskToRun{}, false
+	}
+	events, err := theLoop.options.Store.ByTask(ctx, number)
+	if err != nil {
+		return contract.TaskToRun{}, false
+	}
+	for _, event := range events {
+		if event.Kind != contract.EventMessage {
+			continue
+		}
+		var message contract.Inbound
+		if err := json.Unmarshal(event.Body, &message); err != nil {
+			continue
+		}
+		jobID, taskID, ok := strings.Cut(message.ID, ".")
+		if !ok || jobID == "" || taskID == "" {
+			return contract.TaskToRun{}, false
+		}
+		held, err := theLoop.options.Jobs.Load(ctx, jobID)
+		if err != nil {
+			return contract.TaskToRun{}, false
+		}
+		for _, one := range held.Work.Tasks {
+			if one.TaskID == taskID && !one.Done {
+				return contract.TaskToRun{JobID: jobID, TaskID: taskID, Text: one.Text}, true
+			}
+		}
+		return contract.TaskToRun{}, false
+	}
+	return contract.TaskToRun{}, false
 }
 
 // putTheTaskDown leaves a job's task where the person stopped it, or where it
@@ -129,7 +169,7 @@ func (theLoop *Loop) pickUpTheJobsTask(ctx context.Context, task Task) (Task, er
 	if there {
 		return theLoop.carryOn(ctx, task, putDown)
 	}
-	if fromJob, known := theLoop.jobTaskBehind(task.ResumeID); known {
+	if fromJob, known := theLoop.jobTaskBehind(ctx, task.ResumeID); known {
 		task.FromJob, task.Unattended = &fromJob, false
 	}
 	return task, nil

@@ -89,9 +89,68 @@ func TestACallOutsideAThinkBlockStillRuns(t *testing.T) {
 }
 
 func TestAClosingThinkTagOnItsOwnIsOrdinaryText(t *testing.T) {
-	result := repair.Find(contract.Reply{Text: "The tag </think> is what ends a block."}, testSpecs(), 0)
+	cases := []string{
+		"The tag </think> is what ends a block.",
+		"A block ends with </think>.",
+		"Use `</think>` to close a thought.",
+		`Match "</think>" in the parser.`,
+		"See (</think>) for details.",
+	}
+	for _, text := range cases {
+		result := repair.Find(contract.Reply{Text: text}, testSpecs(), 0)
+		if result.Text != text {
+			t.Errorf("for %q, got %q, want unchanged", text, result.Text)
+		}
+	}
+}
 
-	if result.Text != "The tag </think> is what ends a block." {
-		t.Errorf("the answer is %q, want the sentence unchanged", result.Text)
+func TestInlineOrphanClosingThinkTagStripsLeadingThought(t *testing.T) {
+	cases := map[string]struct {
+		reply contract.Reply
+		want  string
+	}{
+		"glued between thought and answer": {
+			reply: contract.Reply{
+				Text: "Let me read world.test.js lines 215-240 before editing main.</think>Config tunables are in. Now I'll write the tests.",
+			},
+			want: "Config tunables are in. Now I'll write the tests.",
+		},
+		"glued beside structured tool calls": {
+			reply: contract.Reply{
+				Text:      "Checking geometry and regex before editing.</think>Config tunables are in.",
+				ToolCalls: []contract.ToolCall{{ID: "call_1", Name: "read", Input: []byte(`{"path": "a.txt"}`)}},
+			},
+			want: "Config tunables are in.",
+		},
+		"thought glued before tag and newline after": {
+			reply: contract.Reply{
+				Text: "Checking geometry and regex.</think>\nConfig tunables are in.",
+			},
+			want: "Config tunables are in.",
+		},
+		"newline before tag and answer glued after": {
+			reply: contract.Reply{
+				Text: "Checking geometry and regex.\n</think>Config tunables are in.",
+			},
+			want: "Config tunables are in.",
+		},
+		"prose tag mention inside leaked thought before real closing tag": {
+			reply: contract.Reply{
+				Text: "The tag </think> is what ends a block. Still thinking.</think>Real answer.",
+			},
+			want: "Real answer.",
+		},
+	}
+
+	for about, tc := range cases {
+		t.Run(about, func(t *testing.T) {
+			result := repair.Find(tc.reply, testSpecs(), 0)
+			if result.Problem != "" {
+				t.Fatalf("unexpected problem: %s", result.Problem)
+			}
+			if result.Text != tc.want {
+				t.Errorf("got %q, want %q", result.Text, tc.want)
+			}
+		})
 	}
 }

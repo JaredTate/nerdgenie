@@ -2,8 +2,11 @@ package loop_test
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -99,4 +102,80 @@ func picturesIn(request contract.Request) int {
 		}
 	}
 	return count
+}
+
+// scriptedShotTool returns a sequence of ToolOutputs for browser_screenshot.
+type scriptedShotTool struct {
+	outputs []contract.ToolOutput
+	calls   int
+}
+
+func (tool *scriptedShotTool) Spec() contract.ToolSpec {
+	return contract.ToolSpec{
+		Name:        contract.ToolBrowserScreenshot,
+		Description: "Takes a picture.",
+		Fields:      []contract.ToolField{{Name: "intent", Type: "string", Required: true}},
+	}
+}
+
+func (tool *scriptedShotTool) Run(_ context.Context, _ json.RawMessage) (contract.ToolOutput, error) {
+	out := tool.outputs[min(tool.calls, len(tool.outputs)-1)]
+	tool.calls++
+	return out, nil
+}
+
+// TestDuplicateScreenshotReattachesImageWhenPriorTurnHadNoPicture proves that
+// when browsershot deduplicates an unchanged page after non-picture turns
+// (such as coding edits or a visual critic refusal), the loop re-attaches the
+// saved PNG so the model is not blinded, while still skipping re-attachment on
+// immediate back-to-back duplicate shots.
+func TestDuplicateScreenshotReattachesImageWhenPriorTurnHadNoPicture(t *testing.T) {
+	pngBytes, err := base64.StdEncoding.DecodeString(aTinyPicture)
+	if err != nil {
+		t.Fatalf("cannot decode tiny PNG: %v", err)
+	}
+	shotPath := filepath.Join(t.TempDir(), "screenshot-1.png")
+	if err := os.WriteFile(shotPath, pngBytes, 0o644); err != nil {
+		t.Fatalf("cannot write temp screenshot: %v", err)
+	}
+	dupText := fmt.Sprintf("the picture is the same as the last one: the page drew 3 frames in a quarter of a second, so it is alive and nothing on it moved; act on the page or change what it shows to see something new (the picture is saved at %s)\n", shotPath)
+	shot := &scriptedShotTool{
+		outputs: []contract.ToolOutput{
+			{Text: "the picture is saved at " + shotPath + "\nthe page drew 3 frames in a quarter of a second\n", Picture: aTinyPicture},
+			{Text: dupText, Picture: ""},
+			{Text: dupText, Picture: ""},
+		},
+	}
+	readTool := scriptedTool("read", "main.js source")
+	built := newHarnessThatSees(t, []testkit.Step{
+		callStep("First shot.", callFor("c1", contract.ToolBrowserScreenshot, `{"intent":"first"}`)),
+		callStep("Immediate duplicate shot.", callFor("c2", contract.ToolBrowserScreenshot, `{"intent":"immediate dup"}`)),
+		callStep("Non-picture turn.", callFor("c3", "read", `{"path":"main.js"}`)),
+		callStep("Re-inspect after non-picture turn.", callFor("c4", contract.ToolBrowserScreenshot, `{"intent":"re-inspect"}`)),
+		answerStep("Saw the re-attached picture clearly."),
+	}, shot, readTool)
+
+	built.ask(t, "inspect the page")
+
+	requests := built.model.Requests()
+	if len(requests) < 5 {
+		t.Fatalf("expected 5 model calls, got %d", len(requests))
+	}
+	// After Call 1 (fresh shot): model sees 1 picture.
+	if got := picturesIn(requests[1]); got != 1 {
+		t.Errorf("after fresh shot expected 1 picture, got %d", got)
+	}
+	// After Call 2 (immediate back-to-back duplicate): no re-attach needed.
+	if got := picturesIn(requests[2]); got != 0 {
+		t.Errorf("after immediate back-to-back duplicate expected 0 pictures, got %d", got)
+	}
+	// After Call 3 (non-picture read): 0 pictures (keeps KV cache warm).
+	if got := picturesIn(requests[3]); got != 0 {
+		t.Errorf("after non-picture turn expected 0 pictures, got %d", got)
+	}
+	// After Call 4 (duplicate shot AFTER a non-picture turn): saved PNG MUST
+	// be re-attached so the model can see the page it asked to inspect!
+	if got := picturesIn(requests[4]); got != 1 {
+		t.Errorf("after duplicate shot following a non-picture turn expected 1 re-attached picture, got %d", got)
+	}
 }

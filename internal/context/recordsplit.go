@@ -16,6 +16,12 @@ const (
 	// and marked as the work goes, so it is cut out of the goal and rides in
 	// the tail with the plan.
 	doneListLabel = "Done when:"
+	// whyPrefix and stopWhenLabel mark the two other fields the model writes
+	// mid-task with the task tool. Keeping them in Stable busted the KV cache
+	// on whichever round the model first recorded them, so they ride in Body
+	// alongside the done list.
+	whyPrefix     = "Why: "
+	stopWhenLabel = "Stop and tell the user if:"
 )
 
 // recordParts is one printed record cut into the pieces that change at different
@@ -63,10 +69,16 @@ func splitRecord(held contract.Record) recordParts {
 		return recordParts{Body: strings.Join(lines, "\n")}
 	}
 	body, results := cutOutTheResults(lines[workAt:])
-	stable, doneList := cutOutTheDoneList(lines[goalAt:workAt])
-	if doneList != "" {
-		body = doneList + "\n\n" + body
+	stable, doneList := cutOutLabeledList(lines[goalAt:workAt], doneListLabel)
+	stable, whyLine := cutOutPrefixedLine(stable, whyPrefix)
+	stable, stopList := cutOutLabeledList(stable, stopWhenLabel)
+	bodyPrefix := make([]string, 0, 4)
+	for _, piece := range []string{doneList, whyLine, stopList, body} {
+		if piece != "" {
+			bodyPrefix = append(bodyPrefix, piece)
+		}
 	}
+	body = strings.Join(bodyPrefix, "\n\n")
 	return recordParts{
 		Stable:   strings.TrimRight(strings.Join(stable, "\n"), "\n"),
 		Body:     strings.TrimRight(body, "\n"),
@@ -75,23 +87,36 @@ func splitRecord(held contract.Record) recordParts {
 	}
 }
 
-// cutOutTheDoneList takes the done list out of the goal's lines and hands it
-// back on its own, label line and all, so that the one part of the goal which
-// changes as the work is proved can ride in the tail. A goal with no done list
-// yet is handed back whole, with nothing beside it.
-func cutOutTheDoneList(goal []string) (rest []string, doneList string) {
-	label := lineAt(goal, doneListLabel)
-	if label < 0 {
-		return goal, ""
+// cutOutLabeledList takes a label line and its following "- " items out of
+// lines and hands them back on their own so model-written fields can ride in
+// the tail without moving the stable prefix.
+func cutOutLabeledList(lines []string, label string) (rest []string, section string) {
+	at := lineAt(lines, label)
+	if at < 0 {
+		return lines, ""
 	}
-	end := label + 1
-	for end < len(goal) && strings.HasPrefix(goal[end], resultItemMark) {
+	end := at + 1
+	for end < len(lines) && strings.HasPrefix(lines[end], resultItemMark) {
 		end++
 	}
-	kept := make([]string, 0, len(goal))
-	kept = append(kept, goal[:label]...)
-	kept = append(kept, goal[end:]...)
-	return kept, strings.Join(goal[label:end], "\n")
+	kept := make([]string, 0, len(lines))
+	kept = append(kept, lines[:at]...)
+	kept = append(kept, lines[end:]...)
+	return kept, strings.Join(lines[at:end], "\n")
+}
+
+// cutOutPrefixedLine takes the first line beginning with prefix out of lines
+// and hands it back on its own.
+func cutOutPrefixedLine(lines []string, prefix string) (rest []string, matched string) {
+	for at, line := range lines {
+		if strings.HasPrefix(line, prefix) {
+			kept := make([]string, 0, len(lines)-1)
+			kept = append(kept, lines[:at]...)
+			kept = append(kept, lines[at+1:]...)
+			return kept, line
+		}
+	}
+	return lines, ""
 }
 
 // cutOutTheResults takes the list of results out of the work and hands it back

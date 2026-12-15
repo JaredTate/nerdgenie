@@ -39,14 +39,10 @@ Write a file inside the allowed folders. Do not use it to edit part of a file.
 
 ## Goal
 Ask: "Post a tweet about the DigiByte anniversary. Use the product notes and keep it under 280 characters."
-Why: mark the anniversary publicly today
 
 ## Rules
 Corrections:
 - C1 "no, lead with the date not the features"
-Stop and tell the user if:
-- the account shows a login page or a captcha
-- the post is still over 280 characters after two tries
 
 === message 2 from the user ===
 **What you know, from USER.md and MEMORY.md.** These are yours to add to with the `memory` tool.
@@ -286,6 +282,12 @@ e13 text 228/280 shows the post is inside the limit.
 Done when:
 - [ ] one post is up on the DigiByte account
 - [ ] it is under 280 characters and mentions the date
+
+Why: mark the anniversary publicly today
+
+Stop and tell the user if:
+- the account shows a login page or a captcha
+- the post is still over 280 characters after two tries
 
 ## Work
 Situation:

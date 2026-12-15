@@ -26,8 +26,8 @@ func (running *run) runTheCalls(ctx context.Context, found repair.Result) (Outco
 	marksBefore := running.marksMade()
 	results := []contract.ToolResult{}
 	var ending *Outcome
-	for _, call := range found.Calls {
-		result, ended, err := running.oneCall(ctx, call)
+	for i, call := range found.Calls {
+		result, ended, err := running.oneCall(ctx, call, hasLaterEditCall(found.Calls[i+1:]))
 		if err != nil {
 			return Outcome{}, false, err
 		}
@@ -70,10 +70,22 @@ func (running *run) runTheCalls(ctx context.Context, found repair.Result) (Outco
 	return outcome, more, nil
 }
 
+// hasLaterEditCall reports whether any remaining tool call in the same reply is
+// another write or edit, so auto-test runs once after the batch lands instead
+// of redundantly after every intermediate file.
+func hasLaterEditCall(rest []contract.ToolCall) bool {
+	for _, c := range rest {
+		if c.Name == contract.ToolWrite || c.Name == contract.ToolEdit {
+			return true
+		}
+	}
+	return false
+}
+
 // oneCall puts one tool call through the guard, the permission function, and
 // the tool, and writes what came back into the record. It returns an outcome
 // when the call ended the task.
-func (running *run) oneCall(ctx context.Context, call contract.ToolCall) (contract.ToolResult, *Outcome, error) {
+func (running *run) oneCall(ctx context.Context, call contract.ToolCall, deferAutoTest bool) (contract.ToolResult, *Outcome, error) {
 	if err := running.theLoop.logEvent(ctx, running.taskID(), contract.EventToolCall, call); err != nil {
 		return contract.ToolResult{}, nil, err
 	}
@@ -109,7 +121,7 @@ func (running *run) oneCall(ctx context.Context, call contract.ToolCall) (contra
 	if !allowed {
 		return running.afterADenial(ctx, call, denial)
 	}
-	return running.runAndRecord(ctx, call, asked)
+	return running.runAndRecord(ctx, call, asked, deferAutoTest)
 }
 
 // afterADenial turns a refused call into a result the model can act on, and
@@ -124,10 +136,10 @@ func (running *run) afterADenial(ctx context.Context, call contract.ToolCall, de
 
 // runAndRecord runs one tool, writes its result into the record and the log,
 // and checks the result against the stop list.
-func (running *run) runAndRecord(ctx context.Context, call contract.ToolCall, asked marks) (contract.ToolResult, *Outcome, error) {
+func (running *run) runAndRecord(ctx context.Context, call contract.ToolCall, asked marks, deferAutoTest bool) (contract.ToolResult, *Outcome, error) {
 	running.noteToolLine(toolLineFor(call, "", false))
 	text, picture, failed := running.runOneTool(ctx, call)
-	text, picture = running.withOrWithoutThePicture(text, picture)
+	text, picture = running.withOrWithoutThePicture(call.Name, text, picture)
 	testsFirst := running.testsFirstLine(call, failed)
 	running.refreshTheMapAfter(call, failed)
 	running.rememberTheTestCommand(call, text)
@@ -135,7 +147,7 @@ func (running *run) runAndRecord(ctx context.Context, call contract.ToolCall, as
 	if parses != "" {
 		text += "\n" + parses
 	}
-	if !strings.HasPrefix(parses, TheFileDoesNotParse) {
+	if !deferAutoTest && !strings.HasPrefix(parses, TheFileDoesNotParse) {
 		if line := running.runTheTestsAfter(ctx, call, failed); line != "" {
 			text += "\n" + line
 		}

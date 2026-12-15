@@ -297,8 +297,13 @@ func (theLoop *Loop) RunJobTask(ctx context.Context, due contract.TaskToRun, whe
 
 // taskFromJob turns a job's next task into a task the loop can run.
 func taskFromJob(due contract.TaskToRun, where contract.Channel) Task {
+	channelName := nameOf(where)
+	sender := ""
+	if channelName == contract.TerminalChannelName {
+		sender = contract.TerminalChannelName
+	}
 	return Task{
-		Message:    contract.Inbound{ID: due.JobID + "." + due.TaskID, Text: due.Text, Channel: nameOf(where)},
+		Message:    contract.Inbound{ID: due.JobID + "." + due.TaskID, Sender: sender, Text: due.Text, Channel: channelName},
 		Channel:    where,
 		FromJob:    &due,
 		Unattended: due.Unattended,

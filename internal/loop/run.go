@@ -51,6 +51,9 @@ type run struct {
 	recentWork []workingcontext.RecentTask
 	// standingOrder is the folder's NERDGENIE.md, read once at the start.
 	standingOrder string
+	// known is USER.md and MEMORY.md snapshotted once at task start so mid-task
+	// memory writes do not move the prompt above the conversation.
+	known *string
 	// projectFolder is the folder the job's work order named, expanded, read
 	// once at the start from the job record; empty for a task with none.
 	projectFolder string
@@ -258,6 +261,13 @@ func (theLoop *Loop) newRun(ctx context.Context, task Task) (*run, error) {
 	if err := running.readWhatRidesInFront(ctx); err != nil {
 		return nil, err
 	}
+	if snap, ok := theLoop.options.Context.(knownSnapshotter); ok {
+		known, err := snap.SnapshotKnown()
+		if err != nil {
+			return nil, err
+		}
+		running.known = &known
+	}
 	running.openTheWindow(ctx, task)
 	// The ask is written under the number the task has just taken rather than
 	// under the record's, which does not exist until the first tool call, so
@@ -438,6 +448,7 @@ func (running *run) callTheModel(ctx context.Context) (contract.Reply, error) {
 func (running *run) buildRequest(ctx context.Context, toolsOff bool) (contract.Request, error) {
 	request, err := running.theLoop.options.Context.Build(ctx, BuildInput{
 		Record:        running.recordOrNothing(),
+		TaskAsk:       running.task.Message.Text,
 		ContextLength: running.theLoop.options.Model.ContextLength(),
 		JobSummary:    running.jobSummary,
 		StandingOrder: running.standingOrder,
@@ -446,6 +457,7 @@ func (running *run) buildRequest(ctx context.Context, toolsOff bool) (contract.R
 		Tools:         running.specs(),
 		Pinned:        running.pinned,
 		ToolsOff:      toolsOff,
+		Known:         running.known,
 		MemoryHint:    running.memoryHint(ctx),
 	})
 	if err != nil {

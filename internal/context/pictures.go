@@ -25,27 +25,40 @@ const ThePictureIsNoLongerShown = "older pictures are no longer shown; read the 
 const picturesHeading = "## Pictures"
 
 // withoutPictures is the conversation with every picture taken off its result,
-// and the newest MaxPicturesShown pictures on their own, newest first, each
-// labelled by the result it came with and carrying no call id, because it
-// answers no call where it now rides.
+// and up to MaxPicturesShown pictures from the contiguous trailing picture
+// turns on their own, newest first, each labelled by the result it came with
+// and carrying no call id, because it answers no call where it now rides.
+//
+// Once the model has moved on to a tool turn with no pictures (or replied
+// without tool calls), older screenshots stop riding in the tail so local
+// daemons with sliding-window checkpoints do not get stuck re-evaluating past
+// an image chunk on every subsequent coding turn.
 func withoutPictures(messages []contract.Message) ([]contract.Message, []contract.ToolResult) {
 	stripped := make([]contract.Message, len(messages))
 	pictures := []contract.ToolResult{}
+	collecting := true
 	for at := len(messages) - 1; at >= 0; at-- {
 		message := messages[at]
 		if len(message.ToolResults) > 0 {
 			results := make([]contract.ToolResult, len(message.ToolResults))
 			copy(results, message.ToolResults)
+			hadPicture := false
 			for back := len(results) - 1; back >= 0; back-- {
 				if results[back].Picture == "" {
 					continue
 				}
-				if len(pictures) < MaxPicturesShown {
+				hadPicture = true
+				if collecting && len(pictures) < MaxPicturesShown {
 					pictures = append(pictures, contract.ToolResult{Label: results[back].Label, Picture: results[back].Picture})
 				}
 				results[back].Picture = ""
 			}
+			if !hadPicture {
+				collecting = false
+			}
 			message.ToolResults = results
+		} else if message.Role == contract.RoleAssistant && len(message.ToolCalls) == 0 {
+			collecting = false
 		}
 		stripped[at] = message
 	}

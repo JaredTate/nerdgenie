@@ -107,8 +107,14 @@ type BuildInput struct {
 	// the one number the window is sized from.
 	ContextLength int
 	// Record is the task record. A record that has not been made yet, which is
-	// what the first turn holds, leaves the record out of the prompt.
+	// what the first turn holds, leaves the record out of the prompt unless
+	// TaskAsk seeds the stable goal block ahead of the first tool call.
 	Record contract.Record
+	// TaskAsk is the user's ask for a task whose record has not been made yet.
+	// When Record is empty and TaskAsk is set, perTaskFront still emits the
+	// stable Goal/Rules block so creating the record on round one does not
+	// insert a new block above the conversation and bust round two's KV cache.
+	TaskAsk string
 	// JobSummary is the job's goal, rules, and task list, printed by the record
 	// package, or empty when the task stands on its own.
 	JobSummary string
@@ -127,6 +133,11 @@ type BuildInput struct {
 	Messages []contract.Message
 	// Tools is the specification of every tool this turn may call.
 	Tools []contract.ToolSpec
+	// Known is an optional per-task snapshot of USER.md and MEMORY.md taken at
+	// task start. When nil, Build reads both files from disk; when non-nil
+	// (including empty), Build uses it as-is so mid-task memory writes do not
+	// rewrite the block above the conversation and bust the KV cache.
+	Known *string
 	// MemoryHint is up to three lines from a search of memory.
 	MemoryHint []string
 }
@@ -177,6 +188,13 @@ func New(options Options) (*Builder, error) {
 // a run is safe.
 func (builder *Builder) Boundary() string { return builder.boundary }
 
+// SnapshotKnown reads USER.md and MEMORY.md once so a caller running a
+// multi-round task can hold the block steady through the task and avoid
+// busting the prompt cache when the agent writes to memory mid-task.
+func (builder *Builder) SnapshotKnown() (string, error) {
+	return readWhatIsKnown(builder.home, builder.memoryCaps)
+}
+
 // Build makes the working context for one call. The same input always builds the
 // same bytes, and everything above cache boundary C is byte-identical from one
 // turn to the next unless the persona files, the tools, the job, or the record's
@@ -190,9 +208,14 @@ func (builder *Builder) Build(ctx context.Context, input BuildInput) (contract.R
 		return contract.Request{}, err
 	}
 	persona = joinBlocks(persona, builder.skills)
-	known, err := readWhatIsKnown(builder.home, builder.memoryCaps)
-	if err != nil {
-		return contract.Request{}, err
+	var known string
+	if input.Known != nil {
+		known = *input.Known
+	} else {
+		known, err = readWhatIsKnown(builder.home, builder.memoryCaps)
+		if err != nil {
+			return contract.Request{}, err
+		}
 	}
 	parts := splitRecord(input.Record)
 

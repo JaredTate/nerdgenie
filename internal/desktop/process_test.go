@@ -3,6 +3,7 @@ package desktop
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
@@ -119,5 +120,30 @@ func TestTheWorkerOutlivesTheCallThatStartedIt(t *testing.T) {
 	}
 	if syscall.Kill(connection.ProcessID, 0) == nil {
 		t.Fatalf("the worker with process id %d is still alive after Stop", connection.ProcessID)
+	}
+}
+
+// TestWorkerEnvironmentDiscoversMutterXAuthorityWhenUnset proves the desktop
+// worker also discovers GNOME's .mutter-Xwaylandauth.* cookie when DISPLAY is
+// set without a valid XAUTHORITY.
+func TestWorkerEnvironmentDiscoversMutterXAuthorityWhenUnset(t *testing.T) {
+	runtimeDir := t.TempDir()
+	cookie := filepath.Join(runtimeDir, ".mutter-Xwaylandauth.ABC123")
+	if err := os.WriteFile(cookie, []byte("cookie"), 0o600); err != nil {
+		t.Fatalf("cannot write xauth: %v", err)
+	}
+	t.Setenv("DISPLAY", ":0")
+	t.Setenv("XDG_RUNTIME_DIR", runtimeDir)
+	t.Setenv("XAUTHORITY", "")
+
+	handed := workerEnvironment()
+	found := false
+	for _, line := range handed {
+		if line == "XAUTHORITY="+cookie {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("workerEnvironment() = %v, want XAUTHORITY=%s", handed, cookie)
 	}
 }

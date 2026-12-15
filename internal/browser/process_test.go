@@ -235,3 +235,52 @@ func TestReadLogDrainsLinesPastTheLineCap(t *testing.T) {
 		t.Errorf("second line was %q, want it to carry the line after the huge error", recorded[1])
 	}
 }
+
+// TestWorkerEnvironmentDiscoversMutterXAuthorityWhenUnset proves that when
+// DISPLAY is set without a valid XAUTHORITY (for example when nerdgenie serve
+// is launched from a script, SSH, or systemd on a GNOME Wayland/Xwayland
+// desktop), workerEnvironment picks up the newest .mutter-Xwaylandauth.* file
+// from XDG_RUNTIME_DIR instead of letting Chrome crash with
+// "Invalid MIT-MAGIC-COOKIE-1 key".
+func TestWorkerEnvironmentDiscoversMutterXAuthorityWhenUnset(t *testing.T) {
+	runtimeDir := t.TempDir()
+	older := filepath.Join(runtimeDir, ".mutter-Xwaylandauth.OLD001")
+	newer := filepath.Join(runtimeDir, ".mutter-Xwaylandauth.NEW002")
+	if err := os.WriteFile(older, []byte("old-cookie"), 0o600); err != nil {
+		t.Fatalf("cannot write older xauth: %v", err)
+	}
+	past := time.Now().Add(-10 * time.Minute)
+	if err := os.Chtimes(older, past, past); err != nil {
+		t.Fatalf("cannot backdate older xauth: %v", err)
+	}
+	if err := os.WriteFile(newer, []byte("new-cookie"), 0o600); err != nil {
+		t.Fatalf("cannot write newer xauth: %v", err)
+	}
+
+	t.Setenv("DISPLAY", ":0")
+	t.Setenv("XDG_RUNTIME_DIR", runtimeDir)
+	t.Setenv("XAUTHORITY", "")
+
+	handed := workerEnvironment()
+	if !slices.Contains(handed, "XAUTHORITY="+newer) {
+		t.Errorf("workerEnvironment() = %v, want XAUTHORITY=%s", handed, newer)
+	}
+
+	// A stale path that does not exist should also fall back to discovery.
+	t.Setenv("XAUTHORITY", filepath.Join(runtimeDir, "missing-cookie"))
+	handed = workerEnvironment()
+	if !slices.Contains(handed, "XAUTHORITY="+newer) {
+		t.Errorf("with missing XAUTHORITY, workerEnvironment() = %v, want XAUTHORITY=%s", handed, newer)
+	}
+
+	// An explicit valid XAUTHORITY is preserved untouched.
+	explicit := filepath.Join(runtimeDir, "explicit.auth")
+	if err := os.WriteFile(explicit, []byte("explicit-cookie"), 0o600); err != nil {
+		t.Fatalf("cannot write explicit xauth: %v", err)
+	}
+	t.Setenv("XAUTHORITY", explicit)
+	handed = workerEnvironment()
+	if !slices.Contains(handed, "XAUTHORITY="+explicit) {
+		t.Errorf("with valid explicit XAUTHORITY, workerEnvironment() = %v, want XAUTHORITY=%s", handed, explicit)
+	}
+}

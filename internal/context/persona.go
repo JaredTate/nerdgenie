@@ -64,6 +64,12 @@ func readPersona(home contract.Home) (string, error) {
 	})
 }
 
+// ReadWhatIsKnown reads USER.md and MEMORY.md once so a caller running a
+// multi-round task can snapshot them at task start without touching a builder.
+func ReadWhatIsKnown(home contract.Home, caps contract.MemoryCaps) (string, error) {
+	return readWhatIsKnown(home, caps)
+}
+
 // readWhatIsKnown reads USER.md and MEMORY.md, the two files the agent writes
 // into as well as the user. They go below the cache line, near the memory hint
 // they belong with, so that saving one fact in the middle of a task costs only

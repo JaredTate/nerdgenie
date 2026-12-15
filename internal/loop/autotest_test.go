@@ -72,3 +72,73 @@ func TestNoTestCommandSeenMeansNoRunAfterAWrite(t *testing.T) {
 		t.Error("a tests line rode on the write with no test command known")
 	}
 }
+
+// TestMultiFileWriteBatchRunsTestsOnceAtEnd proves that when a model writes or
+// edits multiple files in one reply, the harness runs the remembered test
+// command once after the final file lands instead of redundantly after each
+// intermediate write.
+func TestMultiFileWriteBatchRunsTestsOnceAtEnd(t *testing.T) {
+	// Shell answers: 1) model's red run, 2) syntax check file 1, 3) syntax check file 2, 4) ONE green test run after file 2.
+	shell := testkit.NewScriptedTool(contract.ToolSpec{Name: contract.ToolShell, Description: "A shell the test scripted."},
+		theRedRun, theFileChecksOut, theFileChecksOut, theGreenRun)
+	built := newHarness(t, []testkit.Step{
+		callStep("I will run the tests.", callFor("c1", contract.ToolShell, `{"command":"cd ~/game && node --test test/"}`)),
+		callStep("I will write both files.",
+			callFor("c2", contract.ToolWrite, `{"path":"/game/src/a.js","content":"export const a = 1;"}`),
+			callFor("c3", contract.ToolWrite, `{"path":"/game/src/b.js","content":"export const b = 2;"}`)),
+		answerStep("Green. What changed: a.js and b.js. What I checked: the tests. What is left: nothing."),
+	}, shell, scriptedTool(contract.ToolWrite, "created /game/src/a.js, 19 bytes", "created /game/src/b.js, 19 bytes"))
+
+	built.ask(t, "write both files and pass tests")
+
+	inputs := shell.Inputs()
+	testRuns := 0
+	for _, in := range inputs {
+		if strings.Contains(string(in), "node --test test/") {
+			testRuns++
+		}
+	}
+	if testRuns != 2 {
+		t.Fatalf("the test command ran %d times across %s, want 2 (1 explicit model run + 1 auto-test at the end of the 2-file batch)", testRuns, inputs)
+	}
+	last := wholeRequestText(built.model.Requests()[2])
+	if !strings.Contains(last, "tests after this change: all 10 passing") {
+		t.Errorf("the final write result does not carry the tests line:\n%s", last)
+	}
+}
+
+// TestFailingAutoTestIncludesBoundedFailureDetails proves that when the
+// automatic post-edit test run fails, the edit result includes a bounded
+// excerpt of the actual assertion/failure output so the model can fix the bug
+// immediately instead of spending an extra round re-running the tests by hand.
+func TestFailingAutoTestIncludesBoundedFailureDetails(t *testing.T) {
+	redWithAssertion := "finished with exit code 1\n" +
+		strings.Repeat("✔ passing test line\n", 40) +
+		"✖ full throttle accelerates (3ms)\n" +
+		"  AssertionError [ERR_ASSERTION]: expected airspeed > 20, got 14.2\n" +
+		"    at tests/physics.test.js:42:5\n" +
+		"ℹ tests 41\nℹ pass 40\nℹ fail 1\nexit 1"
+	shell := testkit.NewScriptedTool(contract.ToolSpec{Name: contract.ToolShell, Description: "A shell the test scripted."},
+		theRedRun, theFileChecksOut, redWithAssertion)
+	built := newHarness(t, []testkit.Step{
+		callStep("Running tests.", callFor("c1", contract.ToolShell, `{"command":"npm test"}`)),
+		callStep("Editing physics.", callFor("c2", contract.ToolEdit, `{"path":"/game/src/physics.js","old":"a","new":"b"}`)),
+		answerStep("Saw failure details."),
+	}, shell, scriptedTool(contract.ToolEdit, "edited /game/src/physics.js"))
+
+	built.ask(t, "fix physics")
+
+	afterEdit := wholeRequestText(built.model.Requests()[2])
+	for _, want := range []string{
+		"tests after this change: 1 failing",
+		"expected airspeed > 20, got 14.2",
+		"tests/physics.test.js:42:5",
+	} {
+		if !strings.Contains(afterEdit, want) {
+			t.Errorf("failing auto-test result is missing %q so the model would have to re-run tests manually:\n%s", want, afterEdit)
+		}
+	}
+	if strings.Count(afterEdit, "✔ passing test line") > 10 {
+		t.Errorf("failing auto-test dumped un-bounded passing noise into the edit result")
+	}
+}

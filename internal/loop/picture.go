@@ -1,6 +1,10 @@
 package loop
 
 import (
+	"encoding/base64"
+	"os"
+	"strings"
+
 	workingcontext "github.com/JaredTate/nerdgenie/internal/context"
 	"github.com/JaredTate/nerdgenie/internal/contract"
 )
@@ -25,16 +29,80 @@ const ThePictureIsNotShown = "the picture itself is not shown to you; you read t
 // pictures that have left the prompt.
 const ThePictureIsNoLongerShown = workingcontext.ThePictureIsNoLongerShown
 
+// savedPictureMarker is the phrase browsershot uses to name the PNG file on disk.
+const savedPictureMarker = "the picture is saved at "
+
+// maxReattachedPictureBytes caps how large a saved PNG file the loop will read
+// back when re-attaching a deduplicated screenshot.
+const maxReattachedPictureBytes = 8 << 20
+
 // withOrWithoutThePicture decides what a tool's picture becomes: the result's
-// own for a model that can see, and a line for one that cannot.
-func (running *run) withOrWithoutThePicture(text string, picture string) (string, string) {
+// own for a model that can see, and a line for one that cannot. When
+// browser_screenshot deduplicates an unchanged page (returning an empty
+// picture alongside its saved path) and the model did not already see a
+// picture on the previous turn, the saved PNG is re-attached so the model is
+// never blinded after coding turns or a visual critic refusal.
+func (running *run) withOrWithoutThePicture(callName string, text string, picture string) (string, string) {
 	if picture == "" {
+		if callName == contract.ToolBrowserScreenshot && running.theLoop.options.Vision && !running.lastTurnHadPicture() {
+			if reattached := readSavedPictureBase64(text); reattached != "" {
+				return text, reattached
+			}
+		}
 		return text, ""
 	}
 	if running.theLoop.options.Vision {
 		return text, picture
 	}
 	return text + "\n" + ThePictureIsNotShown, ""
+}
+
+// lastTurnHadPicture reports whether the turn immediately before the current
+// assistant call already carried a picture to the model.
+func (running *run) lastTurnHadPicture() bool {
+	end := len(running.messages) - 1
+	if end >= 0 && running.messages[end].Role == contract.RoleAssistant {
+		end--
+	}
+	if end < 0 {
+		return false
+	}
+	prev := running.messages[end]
+	if prev.Role != contract.RoleUser || len(prev.ToolResults) == 0 {
+		return false
+	}
+	for _, result := range prev.ToolResults {
+		if result.Picture != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// readSavedPictureBase64 extracts the saved screenshot path from a
+// browser_screenshot result and returns its base64 PNG contents, or empty.
+func readSavedPictureBase64(text string) string {
+	idx := strings.Index(text, savedPictureMarker)
+	if idx < 0 {
+		return ""
+	}
+	rest := text[idx+len(savedPictureMarker):]
+	if nl := strings.IndexByte(rest, '\n'); nl >= 0 {
+		rest = rest[:nl]
+	}
+	rest = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(rest), ")"))
+	if rest == "" {
+		return ""
+	}
+	info, err := os.Stat(rest)
+	if err != nil || info.IsDir() || info.Size() == 0 || info.Size() > maxReattachedPictureBytes {
+		return ""
+	}
+	raw, err := os.ReadFile(rest)
+	if err != nil {
+		return ""
+	}
+	return base64.StdEncoding.EncodeToString(raw)
 }
 
 // keepTheNewestPictures drops every picture but the newest MaxPicturesShown

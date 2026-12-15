@@ -42,6 +42,29 @@ func TestARunningTaskIsMarkedInterruptedOnRestartAndCarriedOn(t *testing.T) {
 	}
 }
 
+// TestAnInterruptedJobTaskWithEmptySenderIsResumedFromTerminal proves that a
+// job task started on the terminal channel (which logs Channel="terminal" and
+// Sender="") still maps back to the terminal screen after a restart so
+// "continue" resumes the interrupted job task instead of starting a stray task.
+func TestAnInterruptedJobTaskWithEmptySenderIsResumedFromTerminal(t *testing.T) {
+	ctx := context.Background()
+	store := testkit.NewFakeStore()
+	fromJobOnTerminal := contract.Inbound{ID: "5.t1", Channel: contract.TerminalChannelName, Sender: ""}
+	aTaskInTheLog(t, store, "27", fromJobOnTerminal, contract.StatusRunning)
+
+	remembered, err := rememberedFromTheLog(ctx, store)
+	if err != nil {
+		t.Fatalf("the memory could not be rebuilt from the log: %v", err)
+	}
+
+	if picked, _ := remembered.taskToCarryOn(theTerminalScreen, "continue"); picked != "27" {
+		t.Errorf("continue after a job task was interrupted picked up %q, want task 27", picked)
+	}
+	if got := remembered.interrupted; len(got) != 1 || got[0] != "27" {
+		t.Errorf("the interrupted set is %v, want [27]", got)
+	}
+}
+
 // TestARunningTaskInterruptedIsResilientToASecondRestart holds that reconciling
 // is idempotent: marking a running task stopped once means the second start does
 // not treat it as freshly interrupted, because its record no longer stands at

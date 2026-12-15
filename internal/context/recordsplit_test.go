@@ -23,12 +23,12 @@ func TestTheRecordSplitsInOrderOfHowOftenEachPieceChanges(t *testing.T) {
 	if !strings.HasPrefix(parts.Stable, "## Goal") {
 		t.Errorf("the stable piece does not start at the goal:\n%s", parts.Stable)
 	}
-	for _, wanted := range []string{"Post a tweet", "Corrections:", "Stop and tell the user if:"} {
+	for _, wanted := range []string{"Post a tweet", "Corrections:"} {
 		if !strings.Contains(parts.Stable, wanted) {
 			t.Errorf("the stable piece is missing %q:\n%s", wanted, parts.Stable)
 		}
 	}
-	for _, unwanted := range []string{"Done when:", "## Work", "## Lessons", "budget left", "this turn:", "r3"} {
+	for _, unwanted := range []string{"Why:", "Done when:", "Stop and tell the user if:", "## Work", "## Lessons", "budget left", "this turn:", "r3"} {
 		if strings.Contains(parts.Stable, unwanted) {
 			t.Errorf("the stable piece carries %q, which changes as the task runs:\n%s", unwanted, parts.Stable)
 		}
@@ -37,7 +37,7 @@ func TestTheRecordSplitsInOrderOfHowOftenEachPieceChanges(t *testing.T) {
 	if !strings.HasPrefix(parts.Body, "Done when:") {
 		t.Errorf("the body does not start at the done list:\n%s", parts.Body)
 	}
-	for _, wanted := range []string{"Done when:", "## Work", "Plan:", "## Lessons"} {
+	for _, wanted := range []string{"Done when:", "Why:", "Stop and tell the user if:", "## Work", "Plan:", "## Lessons"} {
 		if !strings.Contains(parts.Body, wanted) {
 			t.Errorf("the body is missing %q:\n%s", wanted, parts.Body)
 		}

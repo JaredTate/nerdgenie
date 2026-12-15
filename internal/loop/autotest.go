@@ -21,6 +21,14 @@ import (
 // TheTestsAfterAChange opens the line the tests' state rides on.
 const TheTestsAfterAChange = "tests after this change: "
 
+// Bounds on the failing test excerpt appended after a red auto-test run so
+// the model sees the exact assertion error and line number without spending an
+// extra round re-running the test suite by hand.
+const (
+	MaxAutoTestFailureLines = 24
+	MaxAutoTestFailureBytes = 1200
+)
+
 // rememberTheTestCommand keeps the command of a shell call whose output read
 // as a test run, so that it can be run again after a change.
 func (running *run) rememberTheTestCommand(call contract.ToolCall, text string) {
@@ -61,5 +69,40 @@ func (running *run) runTheTestsAfter(ctx context.Context, call contract.ToolCall
 	}
 	running.noteTestState(state)
 	running.noteTheTestsImprovedOrNot(state)
-	return TheTestsAfterAChange + strings.TrimPrefix(state.line(), "tests: ")
+	summary := TheTestsAfterAChange + strings.TrimPrefix(state.line(), "tests: ")
+	if state.failed == 0 {
+		return summary
+	}
+	if excerpt := autoTestFailureExcerpt(output.Text); excerpt != "" {
+		return summary + "\n" + excerpt
+	}
+	return summary
+}
+
+// autoTestFailureExcerpt extracts a compact, bounded slice of failing test
+// details (dropping passing noise lines) so the model can act on assertion
+// failures immediately after an edit.
+func autoTestFailureExcerpt(output string) string {
+	lines := strings.Split(strings.TrimSpace(output), "\n")
+	kept := make([]string, 0, MaxAutoTestFailureLines)
+	bytesUsed := 0
+	for _, raw := range lines {
+		trimmed := strings.TrimSpace(raw)
+		if trimmed == "" ||
+			strings.HasPrefix(trimmed, "✔") ||
+			strings.HasPrefix(trimmed, "✓") ||
+			strings.HasPrefix(trimmed, "ok ") ||
+			strings.HasPrefix(trimmed, "--- PASS:") ||
+			strings.HasPrefix(trimmed, "PASS") ||
+			strings.HasPrefix(trimmed, "finished with exit code ") ||
+			trimmed == "exit 1" {
+			continue
+		}
+		if len(kept) >= MaxAutoTestFailureLines || bytesUsed+len(raw)+1 > MaxAutoTestFailureBytes {
+			break
+		}
+		kept = append(kept, raw)
+		bytesUsed += len(raw) + 1
+	}
+	return strings.Join(kept, "\n")
 }

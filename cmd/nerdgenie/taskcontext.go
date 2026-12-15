@@ -61,6 +61,14 @@ func (perTask *perTaskContext) startingATask() {
 	perTask.current = nil
 }
 
+// SnapshotKnown reads USER.md and MEMORY.md once at task start so mid-task
+// memory writes do not move the prompt above the conversation and bust the KV
+// cache. It reads directly from home/caps without touching perTask.current so
+// startingATask still rolls the boundary and skills cleanly.
+func (perTask *perTaskContext) SnapshotKnown() (string, error) {
+	return workingcontext.ReadWhatIsKnown(perTask.home, perTask.memoryCaps)
+}
+
 // Build assembles one call's working context, through the builder this task has.
 func (perTask *perTaskContext) Build(ctx context.Context, input loop.BuildInput) (contract.Request, error) {
 	built, err := perTask.builder(ctx)

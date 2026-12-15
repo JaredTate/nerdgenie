@@ -14,6 +14,9 @@ type BuildInput struct {
 	// one, because a question the agent can answer with no tools gets an answer
 	// and no record.
 	Record *contract.Record
+	// TaskAsk is the user's ask for the task so round one emits the same stable
+	// Goal/Rules prefix as round two even before the record exists.
+	TaskAsk string
 	// ContextLength is how many tokens the model being called can hold, which
 	// is the one number the window is sized from.
 	ContextLength int
@@ -38,6 +41,9 @@ type BuildInput struct {
 	// ToolsOff turns the tools off, which is how the harness asks for the final
 	// report and the four review questions.
 	ToolsOff bool
+	// Known is the per-task snapshot of USER.md and MEMORY.md taken at task
+	// start so mid-task memory writes do not bust the KV cache.
+	Known *string
 	// MemoryHint is the few lines from memory that ride at the end of the
 	// prompt.
 	MemoryHint []string
@@ -62,9 +68,20 @@ func TheWorkingContext(builder *workingcontext.Builder) ContextBuilder {
 	return realBuilder{builder: builder}
 }
 
+// knownSnapshotter is implemented by ContextBuilders backed by internal/context
+// so the loop can snapshot USER.md and MEMORY.md once at task start.
+type knownSnapshotter interface {
+	SnapshotKnown() (string, error)
+}
+
 // realBuilder is the working-context builder as the loop uses it.
 type realBuilder struct {
 	builder *workingcontext.Builder
+}
+
+// SnapshotKnown reads USER.md and MEMORY.md once for the start of a task.
+func (real realBuilder) SnapshotKnown() (string, error) {
+	return real.builder.SnapshotKnown()
 }
 
 // Build asks the real builder for one call's prompt. A call with the tools off
@@ -82,12 +99,14 @@ func (real realBuilder) Build(ctx context.Context, input BuildInput) (contract.R
 	request, err := real.builder.Build(ctx, workingcontext.BuildInput{
 		ContextLength: input.ContextLength,
 		Record:        held,
+		TaskAsk:       input.TaskAsk,
 		JobSummary:    input.JobSummary,
 		StandingOrder: input.StandingOrder,
 		RecentWork:    input.RecentWork,
 		Messages:      input.Messages,
 		Pinned:        input.Pinned,
 		Tools:         input.Tools,
+		Known:         input.Known,
 		MemoryHint:    input.MemoryHint,
 	})
 	if err != nil {

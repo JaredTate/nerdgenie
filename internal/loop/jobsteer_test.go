@@ -115,6 +115,51 @@ func TestAnyMessageAfterAStopPicksThePutDownTaskUpAndSteersIt(t *testing.T) {
 	}
 }
 
+// TestResumingAJobTaskByNumberAfterRestartReattachesTheJob proves that when a
+// job task is cut off by a daemon restart (so the loop's in-memory jobTasks map
+// is empty and no put-down mark was written), resuming that task by its record
+// number still reattaches it to its job from the event log and finishes the
+// job's task cleanly.
+func TestResumingAJobTaskByNumberAfterRestartReattachesTheJob(t *testing.T) {
+	readTool := scriptedTool("read", "the notes")
+	// First loop starts the job's first task and fails mid-flight (simulating
+	// a SIGINT/crash before putTheTaskDown could mark it).
+	firstHarness := newHarness(t, []testkit.Step{
+		callStep("Reading the notes.", callFor("c1", "read", `{"path":"notes.md"}`)),
+	}, readTool)
+	jobID := aJobOfTwoTasks(t, firstHarness)
+	// Run task 1 on a cancelled context after round 1 by exhausting scripted
+	// steps (model returns an error on round 2 -> task ends failed, no put-down
+	// mark, job stays running).
+	_, _ = firstHarness.loop.RunNextJobTask(t.Context(), firstHarness.channel)
+
+	// Build a brand-new Loop over the SAME store and job store (fresh memory,
+	// simulating a process restart).
+	restarted := newHarness(t, []testkit.Step{
+		answerStep("The post is up. What changed: post. What I checked: page. What is left: summary."),
+		aReviewReply("Keep job tasks attached across restarts."),
+	}, readTool)
+	restarted.store = firstHarness.store
+	restarted.jobs = firstHarness.jobs
+	restartedLoop, err := loop.New(restarted.options())
+	if err != nil {
+		t.Fatalf("cannot build restarted loop: %v", err)
+	}
+
+	resumeTask := restarted.task("continue")
+	resumeTask.ResumeID = "1"
+	outcome, err := restartedLoop.Run(t.Context(), resumeTask)
+	if err != nil {
+		t.Fatalf("resuming job task after restart failed: %v", err)
+	}
+	if outcome.Status != contract.StatusDone {
+		t.Fatalf("resumed task ended %q, want done: %s", outcome.Status, outcome.Report)
+	}
+	if first := theJobsFirstTask(t, restarted, jobID); !first.Done {
+		t.Errorf("job %s task t1 was NOT marked done after resuming task 1 across restart: %+v", jobID, first)
+	}
+}
+
 func TestAMessageThatBeginsWithContinuePicksThePutDownTaskUpAndCarriesTheRest(t *testing.T) {
 	built, made, waiting, jobID := aJobWhoseTaskIsStoppedOn(t, 2, []testkit.Step{
 		callStep("I will read the notes.", callFor("c1", "read", `{"path":"notes.md"}`)),

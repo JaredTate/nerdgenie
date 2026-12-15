@@ -56,6 +56,47 @@ func TestAProvenDoneLineChangesNothingAboveTheCacheLine(t *testing.T) {
 	}
 }
 
+// TestWritingWhyAndStopWhenDoesNotMovePerTaskFront proves that writing the
+// task's why or stop list mid-task (which the model does on early rounds via
+// the task tool) rides in the tail body rather than rewriting perTaskFront
+// above the conversation and busting the KV cache.
+func TestWritingWhyAndStopWhenDoesNotMovePerTaskFront(t *testing.T) {
+	builder := newTestBuilder(t, Options{})
+	before := sampleInput()
+	before.ContextLength = 200000
+	before.Record.Goal.Why = ""
+	before.Record.Rules.StopWhen = nil
+	before.Messages = roundsOfConversation(8, 800)
+
+	earlier, err := builder.Build(t.Context(), before)
+	if err != nil {
+		t.Fatalf("cannot build the prompt before why/stop_when: %v", err)
+	}
+
+	after := before
+	after.Record.Goal.Why = "mark the anniversary publicly today"
+	after.Record.Rules.StopWhen = []string{"the account shows a login page or a captcha"}
+	after.Messages = append(slices.Clone(before.Messages), contract.Message{Role: contract.RoleAssistant, Text: "Recorded the why and stop list."})
+
+	later, err := builder.Build(t.Context(), after)
+	if err != nil {
+		t.Fatalf("cannot build the prompt after why/stop_when: %v", err)
+	}
+
+	if got, want := theMessageHeaded(later, recordFirstHalfHeading), theMessageHeaded(earlier, recordFirstHalfHeading); got != want {
+		t.Errorf("writing why/stop_when changed the stable goal block above the conversation:\n--- before ---\n%s\n--- after ---\n%s", want, got)
+	}
+	if exceptTheTail := renderPrompt(withoutTheTail(earlier)); !strings.HasPrefix(renderPrompt(later), exceptTheTail) {
+		t.Errorf("writing why/stop_when broke prefix reuse above the tail")
+	}
+	body := theMessageHeaded(later, recordSecondHalfHeading)
+	for _, wanted := range []string{"Why: mark the anniversary publicly today", "Stop and tell the user if:", "the account shows a login page or a captcha"} {
+		if !strings.Contains(body, wanted) {
+			t.Errorf("the tail body is missing %q:\n%s", wanted, body)
+		}
+	}
+}
+
 // theMessageHeaded is the text of the one message in a prompt that begins with
 // the heading given, or empty when there is none.
 func theMessageHeaded(request contract.Request, heading string) string {

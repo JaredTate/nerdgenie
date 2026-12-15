@@ -282,3 +282,20 @@ func TestHumanActionsHoverSelectDragAndWheel(t *testing.T) {
 		}
 	}
 }
+
+func TestReloadStepRunsWithoutKeyOrTarget(t *testing.T) {
+	tool, _ := newTool(t)
+
+	output, err := run(t, tool, map[string]any{
+		"intent": "reload the page after code changes",
+		"steps": []any{
+			map[string]any{"method": "reload"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("reload step failed: %v", err)
+	}
+	if !strings.Contains(output.Text, "step 1 of 1") {
+		t.Errorf("expected reload step output, got %q", output.Text)
+	}
+}

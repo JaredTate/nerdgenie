@@ -130,9 +130,13 @@ func (running *run) takeThePhotograph(ctx context.Context, text string) (photogr
 				return photograph{}, false
 			}
 		}
-		seen, err := running.useTheTool(ctx, shot, "photograph-shot", map[string]any{"intent": intent})
+		shotOut, err := running.useTheToolOutput(ctx, shot, "photograph-shot", map[string]any{"intent": intent, "marks": false})
 		if err != nil {
 			return photograph{}, false
+		}
+		seen := shotOut.Text
+		if shotOut.Picture != "" {
+			running.noteScreenshotForCritic("photograph-shot", shotOut.Picture)
 		}
 		drew, known := theFramesDrawnIn(seen)
 		if !known {

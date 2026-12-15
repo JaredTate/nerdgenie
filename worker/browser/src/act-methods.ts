@@ -17,7 +17,9 @@ import {
   holdKey,
   hoverAtPoint,
   hoverTarget,
+  isReloadKey,
   pressOneKey,
+  reloadPage,
   scrollInSteps,
   selectOptionOnTarget,
   targetOf,
@@ -261,6 +263,19 @@ async function refuseAPointOffThePage(page: Page, at: Point): Promise<void> {
   }
 }
 
+/** Whether the element under a viewport point is a <canvas> (e.g. a 3D WebGL scene). */
+async function isCanvasAt(page: Page, at: Point): Promise<boolean> {
+  const x = Math.round(at.x);
+  const y = Math.round(at.y);
+  try {
+    return (await page.evaluate(
+      `(function(){ var hit = document.elementFromPoint(${x}, ${y}); return Boolean(hit && hit.tagName === "CANVAS"); })()`,
+    )) === true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Click one element, or one point. A click that seems to have changed nothing
  * is given one more look a moment later, because a page can react late: the
@@ -322,6 +337,11 @@ export async function clickMethod(
   if (before === undefined || !nothingHappened(before, first)) {
     return first;
   }
+  // A point click directly on a <canvas> (e.g. focusing a 3D scene) does not
+  // mutate the DOM outline; skip the 700ms late-reaction retry + re-settle stall.
+  if (point !== undefined && session.dialogOn(session.currentPage()) === null && (await isCanvasAt(session.currentPage(), point))) {
+    return first;
+  }
   const later = await actAndAssert(
     session,
     expectation,
@@ -378,9 +398,10 @@ export async function typeMethod(session: Session, params: Record<string, unknow
   });
 }
 
-/** Press one key or key combination. */
+/** Press one key or key combination without a 3s settle stall on 60Hz HUDs (except reload chords). */
 export async function pressMethod(session: Session, params: Record<string, unknown>): Promise<Diff> {
   const key = String(params["key"]);
+  const reload = isReloadKey(key);
   return actAndAssert(
     session,
     String(params["expectation"] ?? ""),
@@ -390,6 +411,22 @@ export async function pressMethod(session: Session, params: Record<string, unkno
     },
     undefined,
     true,
+    !reload,
+  );
+}
+
+/** Reload the current page and wait for it to settle. */
+export async function reloadMethod(session: Session, params: Record<string, unknown>): Promise<Diff> {
+  return actAndAssert(
+    session,
+    String(params["expectation"] ?? ""),
+    async (page) => {
+      await reloadPage(page);
+      return undefined;
+    },
+    undefined,
+    true,
+    false,
   );
 }
 

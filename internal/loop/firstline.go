@@ -2,6 +2,7 @@ package loop
 
 import (
 	"context"
+	"errors"
 	"regexp"
 	"strconv"
 
@@ -44,7 +45,7 @@ func (running *run) markFromTheFirstLine(ctx context.Context, line string) {
 			running.remember(contract.Message{Role: contract.RoleUser, Text: TheMarkNeedsAResult})
 			continue
 		}
-		if err := running.keeper.MarkPlanStep(ctx, number, mark[2]); err != nil {
+		if err := running.keeper.MarkPlanStep(ctx, number, mark[2]); err != nil && !errors.Is(err, record.ErrStepAlreadyDone) {
 			running.remember(contract.Message{Role: contract.RoleUser, Text: "The mark on your first line was not made: " + err.Error()})
 		}
 	}

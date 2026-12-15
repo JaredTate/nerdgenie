@@ -115,7 +115,7 @@ type rethink struct {
 // task.
 func (running *run) rethinkIfAnswered(ctx context.Context) bool {
 	label, background := running.theRethinkBackground(ctx)
-	answer := strings.TrimSpace(running.theLoop.askForARethink(ctx, background, TheRethinkQuestion))
+	answer := strings.TrimSpace(running.askForARethink(ctx, background, TheRethinkQuestion))
 	if answer == "" {
 		running.theLoop.logTheQuestion(ctx, running.taskID(), "rethink", TheRethinkQuestion, "", TheRethinkUnansweredOutcome)
 		return false
@@ -140,7 +140,7 @@ func (running *run) askOnceMoreIfTheCausesAreHeld(ctx context.Context, backgroun
 		return answer
 	}
 	question := theAlreadySayThisLine(labels) + "\n" + TheRethinkQuestion
-	again := strings.TrimSpace(running.theLoop.askForARethink(ctx, background, question))
+	again := strings.TrimSpace(running.askForARethink(ctx, background, question))
 	running.theLoop.logTheQuestion(ctx, running.taskID(), "rethink", question, again, TheRethinkSentBackOutcome)
 	if again == "" {
 		return answer
@@ -246,22 +246,24 @@ func (running *run) theRethinkBackground(ctx context.Context) (label string, bac
 // the review's is made and under the review's own time, over the background
 // and the question given, and returns the model's whole answer. A call that
 // fails returns nothing, and the plain cut stands.
-func (theLoop *Loop) askForARethink(ctx context.Context, background string, question string) string {
-	ctx, done := theLoop.timeForTheReview(ctx)
+func (running *run) askForARethink(ctx context.Context, background string, question string) string {
+	ctx, done := running.theLoop.timeForTheReview(ctx)
 	defer done()
-	request, err := theLoop.options.Context.Build(ctx, BuildInput{
+	request, err := running.theLoop.options.Context.Build(ctx, BuildInput{
 		Messages: []contract.Message{
 			{Role: contract.RoleUser, Text: background},
 			{Role: contract.RoleUser, Text: question},
 		},
+		Tools:         running.specs(),
+		Known:         running.known,
 		ToolsOff:      true,
-		ContextLength: theLoop.options.Model.ContextLength(),
+		ContextLength: running.theLoop.options.Model.ContextLength(),
 	})
 	if err != nil {
 		return ""
 	}
-	request.Think = theLoop.toolsOffThink()
-	reply, err := theLoop.options.Model.Send(ctx, request, nil)
+	request.Think = running.theLoop.toolsOffThink()
+	reply, err := running.theLoop.options.Model.Send(ctx, request, nil)
 	if err != nil {
 		return ""
 	}

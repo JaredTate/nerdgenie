@@ -70,6 +70,13 @@ func (running *run) readJobSummary(ctx context.Context) ([]contract.Correction, 
 	}
 	running.jobSummary = running.theJobSummaryOf(held)
 	running.projectFolder = projectFolderIn(held)
+	upcoming := []string{}
+	for _, one := range held.Work.Tasks {
+		if !one.Done && one.TaskID != running.task.FromJob.TaskID {
+			upcoming = append(upcoming, one.TaskID+" "+one.Text)
+		}
+	}
+	running.upcomingJobTasks = upcoming
 	return held.Rules.Corrections, nil
 }
 

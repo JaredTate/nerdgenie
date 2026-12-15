@@ -56,11 +56,13 @@ func TestVisualCriticRefusesCloseOnFailAndAcceptsAfterFreshFix(t *testing.T) {
 			taskCall("t2", `{"doneWhen":[{"text":"The page looks right","done":true,"resultId":"r2"}]}`)),
 		answerStep("All clean and finished."),
 		// Fresh-context visual critic inspects screenshot 1 and rejects it!
-		answerStep("FAIL\n- HUD text clips past the right edge of its box\n- Cockpit camera view is blank"),
+		answerStep("- HUD text clips past the right edge of its box\n- Cockpit camera view is blank\nVERDICT: FAIL"),
 		// Builder takes a fresh screenshot after fixing and tries to close again.
 		callStep("Fixed both defects; taking a fresh screenshot.",
 			callFor("s2", contract.ToolBrowserScreenshot, `{"intent":"verify fix"}`)),
 		answerStep("Fixed HUD clipping and cockpit view."),
+		// Visual critic re-checks screenshot 2 and passes!
+		answerStep("- HUD text fits cleanly inside its frame\n- Cockpit camera shows sky and runway clearly\nVERDICT: PASS"),
 	}
 
 	built := newHarnessThatSees(t, steps, shots)
@@ -70,18 +72,25 @@ func TestVisualCriticRefusesCloseOnFailAndAcceptsAfterFreshFix(t *testing.T) {
 		t.Fatalf("expected task to finish cleanly after critic PASS, got %q: %s", outcome.Status, outcome.Report)
 	}
 	requests := built.model.Requests()
-	// Find the first visual critic request: it must have Tools == nil, carry the
-	// screenshot image, carry TheVisualCriticPrompt, and NOT carry builder chat history.
-	foundCritic := false
+	// Find the visual critic requests: they must keep ToolsOff=true with the
+	// tool specs intact (for KV cache prefix reuse), carry Task goal & Done lines,
+	// carry the screenshot image, carry TheVisualCriticPrompt, and NOT leak builder chat.
+	criticCount := 0
 	for _, request := range requests {
-		if len(request.Tools) != 0 {
+		if !request.ToolsOff {
 			continue
 		}
 		text := wholeRequestText(request)
 		if !strings.Contains(text, loop.TheVisualCriticPrompt) {
 			continue
 		}
-		foundCritic = true
+		criticCount++
+		if len(request.Tools) == 0 {
+			t.Errorf("visual critic request dropped Tools; must keep Tools with ToolsOff=true for KV cache prefix reuse")
+		}
+		if !strings.Contains(text, "Task goal:") || !strings.Contains(text, "The page looks right") {
+			t.Errorf("visual critic request dropped Task goal / Done lines:\n%s", text)
+		}
 		if picturesIn(request) == 0 {
 			t.Errorf("visual critic request carried 0 pictures, want at least 1")
 		}
@@ -92,8 +101,8 @@ func TestVisualCriticRefusesCloseOnFailAndAcceptsAfterFreshFix(t *testing.T) {
 			t.Errorf("visual critic prompt must tell critic to ignore features scheduled for later tasks")
 		}
 	}
-	if !foundCritic {
-		t.Fatalf("expected at least one fresh-context visual critic request")
+	if criticCount != 2 {
+		t.Fatalf("expected 2 fresh-context visual critic requests (initial FAIL + re-check PASS), got %d", criticCount)
 	}
 	joined := requestsJoined(requests)
 	if !strings.Contains(joined, "HUD text clips past the right edge") {
@@ -102,13 +111,13 @@ func TestVisualCriticRefusesCloseOnFailAndAcceptsAfterFreshFix(t *testing.T) {
 }
 
 // TestVisualCriticCapsRefusalsSoTaskCannotLoopForever proves that after
-// MaxVisualCriticRefusals (1) failed critique, the task is allowed to close
+// MaxVisualCriticRefusals (2) failed critiques, the task is allowed to close
 // rather than looping or failing/restarting the whole task.
 func TestVisualCriticCapsRefusalsSoTaskCannotLoopForever(t *testing.T) {
-	if loop.MaxVisualCriticRefusals != 1 {
-		t.Fatalf("expected MaxVisualCriticRefusals == 1 for bounded single-pass QA, got %d", loop.MaxVisualCriticRefusals)
+	if loop.MaxVisualCriticRefusals != 2 {
+		t.Fatalf("expected MaxVisualCriticRefusals == 2 so fixes get re-checked, got %d", loop.MaxVisualCriticRefusals)
 	}
-	shots := &screenshotToolForCritic{pictures: []string{"c2hvdC0x", "c2hvdC0y"}}
+	shots := &screenshotToolForCritic{pictures: []string{"c2hvdC0x", "c2hvdC0y", "c2hvdC0z"}}
 	steps := []testkit.Step{
 		callStep("Setup.",
 			taskCall("t1", `{"why":"build page","doneWhen":["Page renders"]}`),
@@ -116,9 +125,12 @@ func TestVisualCriticCapsRefusalsSoTaskCannotLoopForever(t *testing.T) {
 		callStep("Mark done.",
 			taskCall("t2", `{"doneWhen":[{"text":"Page renders","done":true,"resultId":"r2"}]}`)),
 		answerStep("Done attempt 1."),
-		answerStep("FAIL\n- minor defect 1"),
-		callStep("Retake.", callFor("s2", contract.ToolBrowserScreenshot, `{"intent":"shot 2"}`)),
+		answerStep("- minor defect 1\nVERDICT: FAIL"),
+		callStep("Retake 1.", callFor("s2", contract.ToolBrowserScreenshot, `{"intent":"shot 2"}`)),
 		answerStep("Done attempt 2."),
+		answerStep("- minor defect 2\nVERDICT: FAIL"),
+		callStep("Retake 2.", callFor("s3", contract.ToolBrowserScreenshot, `{"intent":"shot 3"}`)),
+		answerStep("Done attempt 3."),
 		// Review call (since task ran >5 rounds or had failures).
 		aReviewReply("Keep visual QA bounded."),
 	}
@@ -127,7 +139,7 @@ func TestVisualCriticCapsRefusalsSoTaskCannotLoopForever(t *testing.T) {
 	outcome := built.ask(t, "build the page")
 
 	if outcome.Status != contract.StatusDone {
-		t.Fatalf("expected task to close after %d critic refusal, got %q: %s", loop.MaxVisualCriticRefusals, outcome.Status, outcome.Report)
+		t.Fatalf("expected task to close after %d critic refusals, got %q: %s", loop.MaxVisualCriticRefusals, outcome.Status, outcome.Report)
 	}
 }
 
@@ -148,9 +160,10 @@ func TestVisualCriticRefusalDoesNotBurnDoneNudges(t *testing.T) {
 		callStep("Mark done.",
 			taskCall("t2", `{"doneWhen":[{"text":"Page renders","done":true,"resultId":"r2"}]}`)),
 		answerStep("Done after fixing."),
-		answerStep("FAIL\n- clipped title"),
+		answerStep("- clipped title\nVERDICT: FAIL"),
 		callStep("Fix and retake.", callFor("s2", contract.ToolBrowserScreenshot, `{"intent":"shot b"}`)),
 		answerStep("Fixed clipped title."),
+		answerStep("- title is clean\nVERDICT: PASS"),
 		aReviewReply("Visual critic did not fail the task."),
 	}
 
@@ -159,6 +172,56 @@ func TestVisualCriticRefusalDoesNotBurnDoneNudges(t *testing.T) {
 
 	if outcome.Status != contract.StatusDone {
 		t.Fatalf("expected critic refusal not to fail task after 3 normal nudges, got %q: %s", outcome.Status, outcome.Report)
+	}
+}
+
+// TestVisualCriticRefusesStaleScreenshotAfterWrite proves that if the builder
+// edits code after taking a screenshot and tries to close without taking a
+// fresh screenshot, the harness sends the builder back to take a fresh shot.
+func TestVisualCriticRefusesStaleScreenshotAfterWrite(t *testing.T) {
+	shots := &screenshotToolForCritic{pictures: []string{"c2hvdC1vbGQ=", "c2hvdC1uZXc="}}
+	steps := []testkit.Step{
+		callStep("Setup and shot.",
+			taskCall("t1", `{"why":"build HUD","doneWhen":["HUD renders"]}`),
+			callFor("s1", contract.ToolBrowserScreenshot, `{"intent":"before edit"}`)),
+		callStep("Edit file after screenshot and mark done.",
+			callFor("w1", contract.ToolWrite, `{"path":"hud.js","content":"// updated"}`),
+			taskCall("t2", `{"doneWhen":[{"text":"HUD renders","done":true,"resultId":"r2"}]}`)),
+		answerStep("Closed without fresh screenshot."),
+		callStep("Take fresh screenshot.",
+			callFor("s2", contract.ToolBrowserScreenshot, `{"intent":"after edit"}`)),
+		answerStep("Verified fresh screenshot."),
+		answerStep("- HUD looks sharp\nVERDICT: PASS"),
+	}
+
+	built := newHarnessThatSees(t, steps, shots, scriptedTool(contract.ToolWrite, "wrote hud.js"))
+	outcome := built.ask(t, "build the HUD")
+
+	if outcome.Status != contract.StatusDone {
+		t.Fatalf("expected task to finish after fresh screenshot, got %q: %s", outcome.Status, outcome.Report)
+	}
+	joined := requestsJoined(built.model.Requests())
+	if !strings.Contains(strings.ToLower(joined), "fresh screenshot") {
+		t.Errorf("expected stale-screenshot refusal asking for a fresh screenshot:\n%s", joined)
+	}
+}
+
+// TestParseVisualCriticVerdictSupportsObservationsFirst proves that the critic
+// parser reads VERDICT: FAIL / VERDICT: PASS on the last line while preserving
+// the preceding observation bullets as defect details.
+func TestParseVisualCriticVerdictSupportsObservationsFirst(t *testing.T) {
+	failed, defects := loop.ParseVisualCriticVerdict(
+		"- Fog washes out terrain to solid grey\n- Wings are flat untextured rectangles\nVERDICT: FAIL")
+	if !failed {
+		t.Fatalf("expected VERDICT: FAIL to return failed=true")
+	}
+	if !strings.Contains(defects, "Fog washes out terrain") || !strings.Contains(defects, "untextured rectangles") {
+		t.Fatalf("expected defects to contain observation bullets, got %q", defects)
+	}
+	passed, _ := loop.ParseVisualCriticVerdict(
+		"- Clear terrain and sky contrast\n- HUD readable\nVERDICT: PASS")
+	if passed {
+		t.Fatalf("expected VERDICT: PASS to return failed=false")
 	}
 }
 

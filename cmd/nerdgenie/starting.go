@@ -7,6 +7,7 @@ import (
 
 	"github.com/JaredTate/nerdgenie/internal/contract"
 	"github.com/JaredTate/nerdgenie/internal/loop"
+	"github.com/JaredTate/nerdgenie/internal/workorder"
 )
 
 // The waits the wiring takes when a task is ending. They are short because a
@@ -64,7 +65,10 @@ func (running *agent) startTask(ctx context.Context, lastTasks *screenTasks, mes
 	// into the log before it sends it, so a crash between the two cannot lose
 	// the answer and the next start sends again what never arrived.
 	session := screenNamed(message.Channel, message.Sender)
-	carryOn, steers := lastTasks.taskToCarryOn(session, message.Text)
+	carryOn, steers := "", false
+	if order := workorder.Parse(message.Text); !order.IsWorkOrder || len(order.Tasks) == 0 {
+		carryOn, steers = lastTasks.taskToCarryOn(session, message.Text)
+	}
 	budget := running.budgetForTheMessage(ctx, message)
 	answering := throughTheLedger(where, running.guard)
 	steer := theSteerIn(message, steers)

@@ -123,7 +123,7 @@ const METHODS: Readonly<Record<MethodName, Method>> = {
   act: async (session, params) => actMethod(session, params),
   tabs: async (session, params) => tabsMethod(session, params),
   loginFill: async (session, params) => loginFillMethod(session, params),
-  screenshot: async (session) => screenshotMethod(session),
+  screenshot: async (session, params) => screenshotMethod(session, params),
   dialog: async (session, params) => asDiffResult(await dialogMethod(session, params)),
   health,
   resize,

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/JaredTate/nerdgenie/internal/contract"
+	"github.com/JaredTate/nerdgenie/internal/workorder"
 )
 
 // MaxJobTasksRemembered is how many of the job tasks this loop has run it keeps
@@ -160,6 +161,12 @@ func waitingOnLine(jobID string, taskID string) string {
 // and a message that is none of these, go through unchanged.
 func (theLoop *Loop) pickUpTheJobsTask(ctx context.Context, task Task) (Task, error) {
 	if task.FromJob != nil || theLoop.options.Jobs == nil {
+		return task, nil
+	}
+	// A fresh work order always starts a brand-new job rather than resuming an
+	// older paused or put-down job task.
+	if order := workorder.Parse(task.Message.Text); order.IsWorkOrder && len(order.Tasks) > 0 {
+		task.ResumeID = ""
 		return task, nil
 	}
 	putDown, there, err := theLoop.thePutDownTaskFor(ctx, task)

@@ -71,7 +71,7 @@ func (running *run) writeTheArchitectureSection(ctx context.Context) {
 		page = theTitleOfANewPage
 		question = TheFirstSectionQuestion
 	}
-	answer := running.theLoop.askWithTheToolsOff(ctx, string(record.Print(running.keeper.Record())), question)
+	answer := running.askWithTheToolsOff(ctx, string(record.Print(running.keeper.Record())), question)
 	outcome := running.putTheAnswerOnThePage(path, page, answer)
 	running.theLoop.logTheQuestion(ctx, running.taskID(), "architecture section", question, answer, outcome)
 }
@@ -293,12 +293,23 @@ func (theLoop *Loop) toolsOffThink() contract.Think {
 
 // askWithTheToolsOff makes one call with the tools off over the record and
 // returns the reply's text, or nothing when the model could not be asked.
-func (theLoop *Loop) askWithTheToolsOff(ctx context.Context, background string, question string) string {
+// Keeping Tools (with ToolsOff: true) and Known matches the active task's
+// cached prefix so the local daemon reuses KV cache.
+func (running *run) askWithTheToolsOff(ctx context.Context, background string, question string) string {
+	return running.theLoop.askWithToolsOffAndPrefix(ctx, background, question, running.specs(), running.known)
+}
+
+// askWithToolsOffAndPrefix sends a tools-off request carrying the caller's tool
+// specs and optional USER.md/MEMORY.md snapshot so the prompt prefix matches
+// normal working calls.
+func (theLoop *Loop) askWithToolsOffAndPrefix(ctx context.Context, background string, question string, tools []contract.ToolSpec, known *string) string {
 	request, err := theLoop.options.Context.Build(ctx, BuildInput{
 		Messages: []contract.Message{
 			{Role: contract.RoleUser, Text: background},
 			{Role: contract.RoleUser, Text: question},
 		},
+		Tools:         tools,
+		Known:         known,
 		ToolsOff:      true,
 		ContextLength: theLoop.options.Model.ContextLength(),
 	})

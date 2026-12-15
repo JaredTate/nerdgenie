@@ -35,7 +35,7 @@ func (worker *FakeBrowserWorker) oneStep(ctx context.Context, step contract.ActS
 		return worker.Type(ctx, step.Ref, step.Text, step.Expectation)
 	case "scroll":
 		return worker.Scroll(ctx, step.Direction, step.Amount, step.Expectation)
-	case "press", "hold", "wait", "hover", "select", "drag", "wheel":
+	case "press", "hold", "wait", "hover", "select", "drag", "wheel", "reload":
 		diff, err := worker.Press(ctx, step.Key, step.Expectation)
 		if err == nil && step.Expectation == "" && diff.Wall == nil {
 			diff.ExpectationMet = true
@@ -43,6 +43,6 @@ func (worker *FakeBrowserWorker) oneStep(ctx context.Context, step contract.ActS
 		}
 		return diff, err
 	default:
-		return contract.Diff{}, fmt.Errorf("the batch asked for the method %q, so use click, type, press, scroll, hold, wait, hover, select, drag, or wheel", step.Method)
+		return contract.Diff{}, fmt.Errorf("the batch asked for the method %q, so use click, type, press, scroll, hold, wait, hover, select, drag, wheel, or reload", step.Method)
 	}
 }

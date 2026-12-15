@@ -21,21 +21,29 @@ import (
 
 // recentFinishedWork gathers the tasks most recently finished or set aside out
 // of the event log: both recorded tasks whose newest checkpoint stands at done,
-// stopped or failed, and plain-reply exchanges that used no tools. For the
-// newest finished task it also carries full file paths, recorded decisions,
-// and the final reply excerpt so a follow-up starts with full continuity.
-func recentFinishedWork(ctx context.Context, store contract.Store, exclude string) ([]workingcontext.RecentTask, error) {
+// stopped or failed, and plain-reply exchanges that used no tools. When jobID
+// is non-empty, only finished tasks belonging to that same job are included so
+// a brand-new job never inherits unrelated work from earlier jobs.
+func recentFinishedWork(ctx context.Context, store contract.Store, exclude string, jobID string) ([]workingcontext.RecentTask, error) {
 	saved, err := latestEventsOfKind(ctx, store, contract.EventCheckpoint)
 	if err != nil {
 		return nil, fmt.Errorf("cannot read the checkpoints out of the log to gather the recent work: %w", err)
 	}
 	newestText := newestCheckpointTextOfEachTask(saved)
 
+	var sameJob map[int]bool
+	if jobID != "" {
+		sameJob = taskNumbersOfJob(ctx, store, jobID)
+	}
+
 	recorded := map[int]bool{}
 	finished := []int{}
 	for number, text := range newestText {
 		recorded[number] = true
 		if strconv.Itoa(number) == exclude {
+			continue
+		}
+		if sameJob != nil && !sameJob[number] {
 			continue
 		}
 		held, err := record.Parse([]byte(text))
@@ -45,9 +53,12 @@ func recentFinishedWork(ctx context.Context, store contract.Store, exclude strin
 		finished = append(finished, number)
 	}
 
-	plainExchanges := recentPlainExchanges(ctx, store, exclude, recorded)
-	for number := range plainExchanges {
-		finished = append(finished, number)
+	var plainExchanges map[int]workingcontext.RecentTask
+	if jobID == "" {
+		plainExchanges = recentPlainExchanges(ctx, store, exclude, recorded)
+		for number := range plainExchanges {
+			finished = append(finished, number)
+		}
 	}
 
 	sort.Sort(sort.Reverse(sort.IntSlice(finished)))
@@ -78,6 +89,30 @@ func recentFinishedWork(ctx context.Context, store contract.Store, exclude strin
 		recent = append(recent, entry)
 	}
 	return recent, nil
+}
+
+// taskNumbersOfJob returns the set of task numbers whose logged inbound message
+// belongs to jobID (message ID prefixed with "<jobID>.").
+func taskNumbersOfJob(ctx context.Context, store contract.Store, jobID string) map[int]bool {
+	found := map[int]bool{}
+	messages, err := latestEventsOfKind(ctx, store, contract.EventMessage)
+	if err != nil {
+		return found
+	}
+	prefix := jobID + "."
+	for _, event := range messages {
+		number, isTask := taskNumberOf(event.TaskID)
+		if !isTask {
+			continue
+		}
+		var body struct {
+			ID string `json:"id"`
+		}
+		if json.Unmarshal(event.Body, &body) == nil && strings.HasPrefix(body.ID, prefix) {
+			found[number] = true
+		}
+	}
+	return found
 }
 
 // recentPlainExchanges finds finished tasks that answered directly without

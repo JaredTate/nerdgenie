@@ -59,6 +59,9 @@ const (
 // as done. A plain task outside a job, and a job's task while fewer than two
 // of the job's tasks have finished, are never paced.
 func (running *run) paceAgainstTheJob(ctx context.Context) (Outcome, bool, error) {
+	if lines := running.theDoneLines(); len(lines) > 0 && provedCount(lines) == len(lines) {
+		return Outcome{}, false, nil
+	}
 	ran := running.theLoop.options.Clock.Now().Sub(running.startedAt)
 	median, there := running.theJobsMedian(ctx)
 	if !there {

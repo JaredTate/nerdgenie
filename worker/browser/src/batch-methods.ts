@@ -9,6 +9,7 @@ import {
   holdMethod,
   hoverMethod,
   pressMethod,
+  reloadMethod,
   scrollMethod,
   selectMethod,
   typeMethod,
@@ -38,6 +39,7 @@ const STEP_RUNNERS: Readonly<
   select: selectMethod,
   drag: dragMethod,
   wheel: wheelMethod,
+  reload: reloadMethod,
 };
 
 /**
@@ -174,26 +176,35 @@ async function pageIsVisible(page: Page): Promise<boolean> {
  * quarter of a second are counted, so that the same picture twice can be told
  * apart from a camera that is broken.
  */
-export async function screenshotMethod(session: Session): Promise<Record<string, unknown>> {
+export async function screenshotMethod(
+  session: Session,
+  params: Record<string, unknown> = {},
+): Promise<Record<string, unknown>> {
   const page = session.currentPage();
   await page.bringToFront().catch(() => {});
   const framesDrawn = await countFramesDrawn(session, page);
   const visible = await pageIsVisible(page);
-  const reading = await readPage(session, page, { visibleOnly: true, against: null });
-  const marks: ScreenshotMark[] = reading.snapshot.elements
-    .filter((element) => CLICKABLE_ROLES.has(element.role))
-    .slice(0, MAX_SCREENSHOT_MARKS)
-    .map((element, at) => ({
-      number: at + 1,
-      ref: element.ref,
-      role: element.role,
-      name: element.name,
-    }));
-  await drawMarks(page, marks).catch(() => 0);
+  const includeMarks = params["marks"] !== false;
+  let marks: ScreenshotMark[] = [];
+  if (includeMarks) {
+    const reading = await readPage(session, page, { visibleOnly: true, against: null });
+    marks = reading.snapshot.elements
+      .filter((element) => CLICKABLE_ROLES.has(element.role))
+      .slice(0, MAX_SCREENSHOT_MARKS)
+      .map((element, at) => ({
+        number: at + 1,
+        ref: element.ref,
+        role: element.role,
+        name: element.name,
+      }));
+    await drawMarks(page, marks).catch(() => 0);
+  }
   try {
     const picture = await page.screenshot({ type: "png" });
     return { pngBase64: picture.toString("base64"), marks, framesDrawn, visible };
   } finally {
-    await clearMarks(page).catch(() => false);
+    if (includeMarks) {
+      await clearMarks(page).catch(() => false);
+    }
   }
 }

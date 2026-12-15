@@ -39,6 +39,8 @@ const (
 	MethodDrag = "drag"
 	// MethodWheel emits a mouse wheel delta at an optional (x, y) point.
 	MethodWheel = "wheel"
+	// MethodReload reloads the current page and waits for it to settle.
+	MethodReload = "reload"
 	// MaxScrollAmount is the most steps one scroll may ask for, because a
 	// page is read a screen at a time and a longer scroll is a loop.
 	MaxScrollAmount = 20
@@ -120,11 +122,11 @@ func New(settings Settings) *Tool {
 func (tool *Tool) Spec() contract.ToolSpec {
 	return contract.ToolSpec{
 		Name: contract.ToolBrowserAct,
-		Description: "Runs browser steps (click, type, press, scroll, hold, wait, hover, select, drag, wheel) in one call, " +
+		Description: "Runs browser steps (click, type, press, scroll, hold, wait, hover, select, drag, wheel, reload) in one call, " +
 			"stopping on an unmet expectation. Use hold, drag, wheel, wait for real-time controls; a sequence of moves or form is one call.",
 		Fields: []contract.ToolField{
 			{Name: "intent", Type: "string", Description: "What the whole batch is for, in one line.", Required: true},
-			{Name: "steps", Type: "array", Description: "The steps in order, each with a method (click, type, press, scroll, hold, wait, hover, select, drag, or wheel), target fields (element or x/y, to_x/to_y for drag, delta_y for wheel, value for select, key and duration_ms 50-5000 for hold), and optional expectation.", Required: true},
+			{Name: "steps", Type: "array", Description: "The steps in order, each with a method (click, type, press, scroll, hold, wait, hover, select, drag, wheel, or reload), target fields (element or x/y, to_x/to_y for drag, delta_y for wheel, value for select, key and duration_ms 50-5000 for hold), and optional expectation.", Required: true},
 		},
 		Classes: []contract.PermissionClass{contract.ClassNetwork, contract.ClassExecute},
 	}
@@ -349,8 +351,10 @@ func checkStep(at int, step writtenStep) error {
 		return nil
 	case MethodHover, MethodSelect, MethodDrag, MethodWheel:
 		return checkHumanStep(at, step)
+	case MethodReload:
+		return nil
 	default:
-		return fmt.Errorf("step %d asks for %q, which is not a method this tool knows, so use click, type, press, scroll, hold, wait, hover, select, drag, or wheel",
+		return fmt.Errorf("step %d asks for %q, which is not a method this tool knows, so use click, type, press, scroll, hold, wait, hover, select, drag, wheel, or reload",
 			at+1, step.Method)
 	}
 	if err := browserclick.NeedExpectation(step.Fields, step.Expectation, step.WroteExpectation); err != nil {

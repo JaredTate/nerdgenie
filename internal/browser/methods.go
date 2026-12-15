@@ -142,6 +142,16 @@ func (browser *Browser) Screenshot(ctx context.Context) (contract.Screenshot, er
 	return picture, nil
 }
 
+// ScreenshotUnmarked returns a clean picture of the page with no numbered
+// click badges drawn over it, for visual QA and closeout photography.
+func (browser *Browser) ScreenshotUnmarked(ctx context.Context) (contract.Screenshot, error) {
+	var picture contract.Screenshot
+	if err := browser.call(ctx, "screenshot", map[string]any{"marks": false}, &picture); err != nil {
+		return contract.Screenshot{}, err
+	}
+	return picture, nil
+}
+
 // Resize sets the page's size in pixels and reads it again at that size.
 func (browser *Browser) Resize(ctx context.Context, width int, height int) (contract.Snapshot, error) {
 	var page contract.Snapshot

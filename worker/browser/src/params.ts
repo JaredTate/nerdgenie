@@ -255,7 +255,7 @@ function checkActStep(step: unknown, position: number): void {
   const method = fields["method"];
   if (!STEP_METHOD_NAMES.includes(method as StepMethodName)) {
     throw wrongParameters(
-      `${place} used the method ${describeValue(method)}, and a step may only be click, type, press, scroll, hold, wait, hover, select, drag, or wheel.`,
+      `${place} used the method ${describeValue(method)}, and a step may only be click, type, press, scroll, hold, wait, hover, select, drag, wheel, or reload.`,
     );
   }
   try {
@@ -271,6 +271,8 @@ function checkActStep(step: unknown, position: number): void {
       checkDrag(fields);
     } else if (method === "wheel") {
       checkWheel(fields);
+    } else if (method === "reload") {
+      checkExpectation(fields, "reload");
     } else {
       checkParams(method as MethodName, fields);
     }
@@ -395,7 +397,11 @@ const CHECKERS: Readonly<Record<MethodName, (params: Record<string, unknown>) =>
   act: checkAct,
   tabs: checkTabs,
   loginFill: checkLoginFill,
-  screenshot: () => {},
+  screenshot: (params) => {
+    if (params["marks"] !== undefined && typeof params["marks"] !== "boolean") {
+      throw wrongParameters("The screenshot method needs marks to be true or false.");
+    }
+  },
   dialog: checkDialog,
   health: () => {},
   resize: checkResize,

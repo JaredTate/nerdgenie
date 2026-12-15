@@ -3,6 +3,7 @@ package loop
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -32,8 +33,8 @@ var theToolsThatCarryMarks = []string{contract.ToolRead, contract.ToolWrite, con
 
 // marks are what one call asked to have marked by its result.
 type marks struct {
-	step int
-	line int
+	steps []int
+	lines []int
 }
 
 // theMarksOf takes the two fields off a call and returns the call without
@@ -46,8 +47,8 @@ func theMarksOf(call contract.ToolCall) (contract.ToolCall, marks) {
 	if err := json.Unmarshal(call.Input, &fields); err != nil {
 		return call, marks{}
 	}
-	asked := marks{step: numberIn(fields, "done"), line: numberIn(fields, "proves")}
-	if asked == (marks{}) {
+	asked := marks{steps: numbersIn(fields, "done"), lines: numbersIn(fields, "proves")}
+	if len(asked.steps) == 0 && len(asked.lines) == 0 {
 		return call, marks{}
 	}
 	delete(fields, "done")
@@ -60,41 +61,58 @@ func theMarksOf(call contract.ToolCall) (contract.ToolCall, marks) {
 	return call, asked
 }
 
-// numberIn reads one whole number off a field, or zero when the field is not
-// there or is not a number.
-func numberIn(fields map[string]json.RawMessage, name string) int {
+// numbersIn reads one whole number or a JSON array of whole numbers off a
+// field, ignoring non-positive values.
+func numbersIn(fields map[string]json.RawMessage, name string) []int {
 	raw, there := fields[name]
 	if !there {
-		return 0
+		return nil
 	}
-	var number float64
-	if err := json.Unmarshal(raw, &number); err != nil || number < 1 {
-		return 0
+	var single float64
+	if err := json.Unmarshal(raw, &single); err == nil {
+		if single >= 1 {
+			return []int{int(single)}
+		}
+		return nil
 	}
-	return int(number)
+	var list []float64
+	if err := json.Unmarshal(raw, &list); err != nil {
+		return nil
+	}
+	out := make([]int, 0, len(list))
+	for _, n := range list {
+		if n >= 1 {
+			out = append(out, int(n))
+		}
+	}
+	return out
 }
 
-// applyTheMarks marks the step and the line with the result's label and
+// applyTheMarks marks the steps and lines with the result's label and
 // returns the lines the result carries back to say what happened. A failed
 // call marks nothing; a number the record does not have is refused in the
 // record's own words.
 func (running *run) applyTheMarks(ctx context.Context, asked marks, label string, failed bool) []string {
 	var said []string
-	if asked.step > 0 {
-		said = append(said, running.markTheStep(ctx, asked.step, label, failed))
+	for _, step := range asked.steps {
+		said = append(said, running.markTheStep(ctx, step, label, failed))
 	}
-	if asked.line > 0 {
-		said = append(said, running.proveTheLine(ctx, asked.line, label, failed))
+	for _, line := range asked.lines {
+		said = append(said, running.proveTheLine(ctx, line, label, failed))
 	}
 	return said
 }
 
-// markTheStep marks one plan step done by the label.
+// markTheStep marks one plan step done by the label, treating an already-done
+// step as an idempotent no-op.
 func (running *run) markTheStep(ctx context.Context, step int, label string, failed bool) string {
 	if failed {
 		return fmt.Sprintf("step %d not marked: the call failed", step)
 	}
 	if err := running.keeper.Apply(ctx, record.Update{StepDone: &record.StepDone{Number: step, ResultID: label}}); err != nil {
+		if errors.Is(err, record.ErrStepAlreadyDone) {
+			return fmt.Sprintf("step %d already done", step)
+		}
 		return fmt.Sprintf("step %d not marked: %s", step, err.Error())
 	}
 	return fmt.Sprintf("step %d done by %s", step, label)

@@ -14,23 +14,24 @@ const (
 	// fresh-context visual critic check at task closeout.
 	MaxVisualCriticPictures = 2
 	// MaxVisualCriticRefusals caps how many times the visual critic may send
-	// the builder back so every visual task gets one crisp catch-and-fix pass
-	// without burning a multi-task job's time budget on aesthetic nitpicks.
-	MaxVisualCriticRefusals = 1
+	// the builder back so a fix after refusal #1 is re-checked with a fresh
+	// screenshot without burning a multi-task job's time budget.
+	MaxVisualCriticRefusals = 2
 )
 
 // TheVisualCriticPrompt asks a clean, zero-history vision call to judge the
 // latest screenshots against the task goal without sunk-cost builder bias.
 const TheVisualCriticPrompt = `You are an independent visual QA critic inspecting the latest screenshot(s) for this task.
 Judge ONLY what THIS task's goal and done lines claim to build; ignore features scheduled for later tasks.
-Look for concrete visible defects in what this task built:
-- Broken, detached, floating, clipping, or inverted geometry or graphics
-- Blank or obscured views where this task's content should appear
-- Clipped, overlapping, cut-off, or misaligned text, gauges, labels, or controls
-- Obvious unfinished placeholders or missing elements required by this task's done lines
+Write 3-4 short bullet observations FIRST covering:
+- Visibility, fog/haze, lighting, and contrast (flag washed-out/whiteout fog, pitch-black views, or obscured scenes)
+- 3D geometry, textures/materials, alignment, and craft (flag detached, floating, clipping, inverted, or crude untextured parts)
+- HUD/UI layout and legibility (flag clipped, overlapping, cut-off, or misaligned text, gauges, labels, or controls)
+- Missing elements or obvious unfinished placeholders required by THIS task's done lines
 
-Reply with PASS on line 1 if the screenshots genuinely meet this task's done lines.
-Otherwise reply with FAIL on line 1, followed by concise bullet points naming each concrete defect.
+Then on the LAST line write exactly one of:
+VERDICT: PASS
+VERDICT: FAIL
 ` + TheToolsAreOffLine
 
 // labeledPicture pairs a captured screenshot with its result label.
@@ -40,11 +41,12 @@ type labeledPicture struct {
 }
 
 // noteScreenshotForCritic keeps the newest MaxVisualCriticPictures screenshots
-// taken by browser_screenshot during this task so closeout can critique them.
+// taken during this task so closeout can critique them.
 func (running *run) noteScreenshotForCritic(label string, picture string) {
 	if picture == "" {
 		return
 	}
+	running.changedSinceLastShot = false
 	running.recentPictures = append(running.recentPictures, labeledPicture{label: label, picture: picture})
 	if len(running.recentPictures) > MaxVisualCriticPictures {
 		running.recentPictures = running.recentPictures[len(running.recentPictures)-MaxVisualCriticPictures:]
@@ -61,13 +63,18 @@ func (running *run) critiqueThePictures(ctx context.Context, held contract.Recor
 	if running.visualCriticRefusals >= MaxVisualCriticRefusals {
 		return "", nil
 	}
+	if running.changedSinceLastShot {
+		running.visualCriticRefusals++
+		running.refusedByACheck = true
+		return "You edited files after taking your latest screenshot. Reload the page and take a fresh screenshot to verify your changes before closing.", nil
+	}
 	fingerprint := fingerprintPictures(running.recentPictures)
 	if fingerprint == running.visualCriticPassedHash {
 		return "", nil
 	}
 	reviewCtx, done := running.theLoop.timeForTheReview(ctx)
 	defer done()
-	reply := running.theLoop.askVisualCritic(reviewCtx, visualCriticBrief(held), running.recentPictures)
+	reply := running.askVisualCritic(reviewCtx, visualCriticBrief(held, running.upcomingJobTasks), running.recentPictures)
 	if strings.TrimSpace(reply) == "" {
 		return "", nil
 	}
@@ -89,34 +96,39 @@ func (running *run) critiqueThePictures(ctx context.Context, held contract.Recor
 }
 
 // askVisualCritic sends a zero-history, tools-off request carrying only the
-// task goal, done lines, and latest screenshots.
-func (theLoop *Loop) askVisualCritic(ctx context.Context, brief string, pictures []labeledPicture) string {
+// task goal, done lines, upcoming out-of-scope tasks, and latest screenshots.
+// Keeping Tools (with ToolsOff: true) and Known matches the active task's
+// cached prefix so the local daemon reuses KV cache instead of cold-prefilling.
+func (running *run) askVisualCritic(ctx context.Context, brief string, pictures []labeledPicture) string {
 	results := make([]contract.ToolResult, 0, len(pictures))
 	for _, entry := range pictures {
 		results = append(results, contract.ToolResult{Label: entry.label, Picture: entry.picture})
 	}
-	request, err := theLoop.options.Context.Build(ctx, BuildInput{
+	request, err := running.theLoop.options.Context.Build(ctx, BuildInput{
 		Messages: []contract.Message{
-			{Role: contract.RoleUser, Text: brief, ToolResults: results},
+			{Role: contract.RoleUser, Text: brief},
+			{Role: contract.RoleUser, ToolResults: results},
 			{Role: contract.RoleUser, Text: TheVisualCriticPrompt},
 		},
+		Tools:         running.specs(),
+		Known:         running.known,
 		ToolsOff:      true,
-		ContextLength: theLoop.options.Model.ContextLength(),
+		ContextLength: running.theLoop.options.Model.ContextLength(),
 	})
 	if err != nil {
 		return ""
 	}
-	request.Think = theLoop.toolsOffThink()
-	reply, err := theLoop.options.Model.Send(ctx, request, nil)
+	request.Think = running.theLoop.toolsOffThink()
+	reply, err := running.theLoop.options.Model.Send(ctx, request, nil)
 	if err != nil {
 		return ""
 	}
 	return reply.Text
 }
 
-// visualCriticBrief formats only the task's goal and done lines for the critic
-// so zero builder conversation history biases the verdict.
-func visualCriticBrief(held contract.Record) string {
+// visualCriticBrief formats only the task's goal, done lines, and upcoming
+// out-of-scope job tasks for the critic so zero builder history biases the verdict.
+func visualCriticBrief(held contract.Record, upcoming []string) string {
 	var builder strings.Builder
 	builder.WriteString("Task goal:\n")
 	if held.Goal.Ask != "" {
@@ -134,13 +146,43 @@ func visualCriticBrief(held contract.Record) string {
 		builder.WriteString(line.Text)
 		builder.WriteString("\n")
 	}
+	if len(upcoming) > 0 {
+		builder.WriteString("Out of scope (scheduled for later tasks):\n")
+		for _, task := range upcoming {
+			builder.WriteString("- ")
+			builder.WriteString(task)
+			builder.WriteString("\n")
+		}
+	}
 	return builder.String()
 }
 
-// ParseVisualCriticVerdict reads the critic's reply and says whether the first
-// non-empty line is FAIL, returning the defect description when it is.
+// ParseVisualCriticVerdict reads the critic's reply and says whether the
+// verdict is FAIL, returning the defect observations when it is. It supports
+// observations-first replies ending in "VERDICT: FAIL" / "VERDICT: PASS" as
+// well as legacy line-1 "FAIL" / "PASS" replies.
 func ParseVisualCriticVerdict(reply string) (bool, string) {
 	lines := strings.Split(reply, "\n")
+	for index := len(lines) - 1; index >= 0; index-- {
+		cleaned := strings.TrimSpace(strings.Trim(lines[index], "*#_` "))
+		if cleaned == "" {
+			continue
+		}
+		upper := strings.ToUpper(cleaned)
+		if rest, ok := strings.CutPrefix(upper, "VERDICT:"); ok {
+			verdict := strings.TrimSpace(strings.Trim(rest, "*#_` "))
+			if strings.HasPrefix(verdict, "FAIL") {
+				obs := strings.TrimSpace(strings.Join(lines[:index], "\n"))
+				if obs != "" {
+					return true, obs
+				}
+				return true, cleaned
+			}
+			if strings.HasPrefix(verdict, "PASS") {
+				return false, ""
+			}
+		}
+	}
 	for index, line := range lines {
 		cleaned := strings.TrimSpace(strings.Trim(line, "*#_` "))
 		if cleaned == "" {

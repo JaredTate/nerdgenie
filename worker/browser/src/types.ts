@@ -24,7 +24,7 @@ export const METHOD_NAMES = [
 
 export type MethodName = (typeof METHOD_NAMES)[number];
 
-/** The ten methods that may appear as a step inside an act batch. */
+/** The eleven methods that may appear as a step inside an act batch. */
 export const STEP_METHOD_NAMES = [
   "click",
   "type",
@@ -36,6 +36,7 @@ export const STEP_METHOD_NAMES = [
   "select",
   "drag",
   "wheel",
+  "reload",
 ] as const;
 
 export type StepMethodName = (typeof STEP_METHOD_NAMES)[number];

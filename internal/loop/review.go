@@ -63,9 +63,10 @@ func (running *run) review(ctx context.Context) error {
 	held := running.keeper.Record()
 	ctx, done := running.theLoop.timeForTheReview(ctx)
 	defer done()
-	whole, answer := running.theLoop.askTheFourQuestions(ctx, string(record.Print(held)))
+	whole, answer := running.askTheFourQuestions(ctx, string(record.Print(held)))
 	if answer == "" {
 		running.theLoop.logTheQuestion(ctx, running.taskID(), "review", TheFourQuestions, whole, "no lesson")
+		running.writeTheArchitectureSection(ctx)
 		return nil
 	}
 	where := running.channel
@@ -119,8 +120,19 @@ func (running *run) worthReviewing() bool {
 // reply, for the log, and the fourth answer, which is the only one that is
 // kept. A review that cannot be asked costs a lesson and nothing more, so
 // nothing here fails the task.
+func (running *run) askTheFourQuestions(ctx context.Context, background string) (string, string) {
+	whole := running.askWithTheToolsOff(ctx, background, TheFourQuestions)
+	return whole, fourthAnswerIn(whole)
+}
+
+// askTheFourQuestions runs the job-level after-action review using the loop's
+// tool specs so the cached prefix stays aligned with working calls.
 func (theLoop *Loop) askTheFourQuestions(ctx context.Context, background string) (string, string) {
-	whole := theLoop.askWithTheToolsOff(ctx, background, TheFourQuestions)
+	specs := withTheMarkFields(theLoop.options.Tools.Specs())
+	if _, found := theLoop.options.Tools.Lookup(contract.ToolTask); !found {
+		specs = append(specs, TheTaskToolSpec)
+	}
+	whole := theLoop.askWithToolsOffAndPrefix(ctx, background, TheFourQuestions, specs, nil)
 	return whole, fourthAnswerIn(whole)
 }
 

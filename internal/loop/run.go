@@ -54,6 +54,9 @@ type run struct {
 	// known is USER.md and MEMORY.md snapshotted once at task start so mid-task
 	// memory writes do not move the prompt above the conversation.
 	known *string
+	// memoryHintSnap is Memory.Hint snapshotted once at task start so mid-task
+	// orient lines do not churn the tail or pull unrelated cross-job facts.
+	memoryHintSnap []string
 	// projectFolder is the folder the job's work order named, expanded, read
 	// once at the start from the job record; empty for a task with none.
 	projectFolder string
@@ -157,6 +160,8 @@ type run struct {
 	browserProbesWithoutAction int
 	browserProbeNudged         bool
 	recentPictures             []labeledPicture
+	changedSinceLastShot       bool
+	upcomingJobTasks           []string
 	visualCriticRefusals       int
 	visualCriticPassedHash     string
 	thingsRead                 map[string]bool
@@ -247,7 +252,11 @@ func (theLoop *Loop) newRun(ctx context.Context, task Task) (*run, error) {
 	// for every call it makes. It is read before the resume below writes this
 	// task's own first running checkpoint, so a task picked up again sees the
 	// work finished before it and not, wrongly, itself.
-	recent, err := recentFinishedWork(ctx, theLoop.options.Store, running.number)
+	jobID := ""
+	if task.FromJob != nil {
+		jobID = task.FromJob.JobID
+	}
+	recent, err := recentFinishedWork(ctx, theLoop.options.Store, running.number, jobID)
 	if err != nil {
 		return nil, err
 	}
@@ -267,6 +276,11 @@ func (theLoop *Loop) newRun(ctx context.Context, task Task) (*run, error) {
 			return nil, err
 		}
 		running.known = &known
+	}
+	if theLoop.options.Memory != nil {
+		if hint, err := theLoop.options.Memory.Hint(ctx, strings.TrimSpace(task.Message.Text)); err == nil {
+			running.memoryHintSnap = hint
+		}
 	}
 	running.openTheWindow(ctx, task)
 	// The ask is written under the number the task has just taken rather than
@@ -492,17 +506,7 @@ func (running *run) specs() []contract.ToolSpec {
 	return specs
 }
 
-// memoryHint is the few lines from memory that ride at the end of the prompt. A
-// memory that cannot be searched costs the turn a hint and nothing more, so the
-// error is not carried up.
-func (running *run) memoryHint(ctx context.Context) []string {
-	if running.theLoop.options.Memory == nil {
-		return nil
-	}
-	asked := strings.TrimSpace(running.task.Message.Text + " " + running.lastOrient)
-	hint, err := running.theLoop.options.Memory.Hint(ctx, asked)
-	if err != nil {
-		return nil
-	}
-	return hint
+// memoryHint returns the per-task memory hint snapshotted at task start.
+func (running *run) memoryHint(_ context.Context) []string {
+	return running.memoryHintSnap
 }

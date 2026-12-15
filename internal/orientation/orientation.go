@@ -79,6 +79,9 @@ func Block(facts Facts) string {
 func folderLines(folder string) []string {
 	entries, err := os.ReadDir(folder)
 	if err != nil {
+		if os.IsNotExist(err) {
+			return []string{fmt.Sprintf("the working folder %s does not exist yet — create it for this project", folder)}
+		}
 		return []string{fmt.Sprintf("the working folder %s could not be read: %v", folder, err)}
 	}
 	names := make([]string, 0, len(entries))

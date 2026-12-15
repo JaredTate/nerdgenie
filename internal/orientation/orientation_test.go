@@ -75,11 +75,11 @@ func TestTheFolderIsCappedAndSaysHowManyMore(t *testing.T) {
 	}
 }
 
-func TestAFolderThatCannotBeReadIsOneLineNotAFailure(t *testing.T) {
+func TestAFolderThatDoesNotExistYetSaysToCreateIt(t *testing.T) {
 	block := orientation.Block(orientation.Facts{Folder: filepath.Join(t.TempDir(), "gone"), ProcFiles: []string{aTable(t)}})
 
-	if !strings.Contains(block, "could not be read") {
-		t.Errorf("a missing folder is not said in one line:\n%s", block)
+	if !strings.Contains(block, "does not exist yet") {
+		t.Errorf("a missing folder should say it does not exist yet:\n%s", block)
 	}
 }
 

@@ -102,9 +102,13 @@ func (running *run) lookAtOneWidth(ctx context.Context, tools map[string]contrac
 	if _, err := running.useTheTool(ctx, tools[contract.ToolBrowserResize], "looks-resize", map[string]any{"intent": intent, "width": width, "height": TheLooksHeight}); err != nil {
 		return "", "", err
 	}
-	picture, err := running.useTheTool(ctx, tools[contract.ToolBrowserScreenshot], "looks-shot", map[string]any{"intent": intent})
+	shotOut, err := running.useTheToolOutput(ctx, tools[contract.ToolBrowserScreenshot], "looks-shot", map[string]any{"intent": intent, "marks": false})
 	if err != nil {
 		return "", "", err
+	}
+	picture := shotOut.Text
+	if shotOut.Picture != "" {
+		running.noteScreenshotForCritic(fmt.Sprintf("looks-shot-%d", width), shotOut.Picture)
 	}
 	read, err := running.useTheTool(ctx, tools[contract.ToolBrowserRead], "looks-read", map[string]any{"intent": intent, "ask": TheOverflowAsk})
 	if err != nil {
@@ -129,15 +133,21 @@ func (running *run) lookAtOneWidth(ctx context.Context, tools map[string]contrac
 // useTheTool runs one browser tool for the check under the time limit and
 // hands back its text.
 func (running *run) useTheTool(ctx context.Context, tool contract.Tool, id string, fields map[string]any) (string, error) {
-	arguments, err := json.Marshal(fields)
-	if err != nil {
-		return "", err
-	}
-	output, err := running.underTheTimeLimit(ctx, tool, contract.ToolCall{ID: "done-check-" + id, Name: tool.Spec().Name, Input: arguments})
+	output, err := running.useTheToolOutput(ctx, tool, id, fields)
 	if err != nil {
 		return "", err
 	}
 	return output.Text, nil
+}
+
+// useTheToolOutput runs one browser tool for the check under the time limit and
+// hands back its full ToolOutput, including any captured screenshot.
+func (running *run) useTheToolOutput(ctx context.Context, tool contract.Tool, id string, fields map[string]any) (contract.ToolOutput, error) {
+	arguments, err := json.Marshal(fields)
+	if err != nil {
+		return contract.ToolOutput{}, err
+	}
+	return running.underTheTimeLimit(ctx, tool, contract.ToolCall{ID: "done-check-" + id, Name: tool.Spec().Name, Input: arguments})
 }
 
 // theAnswerIn reads the page's answer to TheOverflowAsk off the read tool's

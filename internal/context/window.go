@@ -222,6 +222,16 @@ func (builder *Builder) fitConversation(taskID string, messages []contract.Messa
 	if len(messages) == 0 {
 		return nil
 	}
+	// Auxiliary tools-off calls (visual critic, review, architecture section,
+	// rethink) pass an empty taskID and must never overwrite the active task's
+	// eviction watermark.
+	if taskID == "" {
+		candidate := withoutOrphanResults(messages)
+		if totalTokens(candidate) <= room {
+			return candidate
+		}
+		return fitNewestFirst(messages, room)
+	}
 	firstText := messages[0].Text
 	builder.evictGuard.Lock()
 	start := 0
@@ -287,9 +297,13 @@ func withoutOrphanResults(messages []contract.Message) []contract.Message {
 }
 
 // answersALostCall says whether a message carries a result for a call that is no
-// longer in the window.
+// longer in the window. A result with no CallID is a picture carrier rather
+// than an answer to a tool call, so it is never treated as an orphan.
 func answersALostCall(message contract.Message, called map[string]bool) bool {
 	for _, result := range message.ToolResults {
+		if result.CallID == "" {
+			continue
+		}
 		if !called[result.CallID] {
 			return true
 		}

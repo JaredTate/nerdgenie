@@ -40,18 +40,25 @@ func withoutPictures(messages []contract.Message) ([]contract.Message, []contrac
 	for at := len(messages) - 1; at >= 0; at-- {
 		message := messages[at]
 		if len(message.ToolResults) > 0 {
-			results := make([]contract.ToolResult, len(message.ToolResults))
-			copy(results, message.ToolResults)
+			results := make([]contract.ToolResult, 0, len(message.ToolResults))
 			hadPicture := false
-			for back := len(results) - 1; back >= 0; back-- {
-				if results[back].Picture == "" {
+			for back := len(message.ToolResults) - 1; back >= 0; back-- {
+				if message.ToolResults[back].Picture == "" {
 					continue
 				}
 				hadPicture = true
 				if collecting && len(pictures) < MaxPicturesShown {
-					pictures = append(pictures, contract.ToolResult{Label: results[back].Label, Picture: results[back].Picture})
+					pictures = append(pictures, contract.ToolResult{Label: message.ToolResults[back].Label, Picture: message.ToolResults[back].Picture})
 				}
-				results[back].Picture = ""
+			}
+			for _, res := range message.ToolResults {
+				res.Picture = ""
+				// Picture-only carriers (no CallID and no Text) leave nothing
+				// behind once their picture moves to the closing message.
+				if res.CallID == "" && res.Text == "" {
+					continue
+				}
+				results = append(results, res)
 			}
 			if !hadPicture {
 				collecting = false

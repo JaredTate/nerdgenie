@@ -629,6 +629,7 @@ internal/loop/bounds_test.go
 internal/loop/browserstall_test.go
 internal/loop/budget.go
 internal/loop/budgetend_test.go
+internal/loop/cacheprefix_test.go
 internal/loop/calls.go
 internal/loop/carryon.go
 internal/loop/carryon_test.go
@@ -676,6 +677,7 @@ internal/loop/jobdefer_test.go
 internal/loop/jobmarkfails_test.go
 internal/loop/jobpickup_test.go
 internal/loop/jobquestion_test.go
+internal/loop/jobrestart_test.go
 internal/loop/jobresume_test.go
 internal/loop/jobs.go
 internal/loop/jobs_test.go

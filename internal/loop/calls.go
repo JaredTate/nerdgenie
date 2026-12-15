@@ -168,6 +168,8 @@ func (running *run) runAndRecord(ctx context.Context, call contract.ToolCall, as
 	}
 	if call.Name == contract.ToolBrowserScreenshot && picture != "" {
 		running.noteScreenshotForCritic(label, picture)
+	} else if !failed && (call.Name == contract.ToolWrite || call.Name == contract.ToolEdit) {
+		running.changedSinceLastShot = true
 	}
 	running.noteToolLine(toolLineFor(call, label+" "+summary, failed))
 	markFailed := failed || callResultDidNotSucceed(call.Name, text)

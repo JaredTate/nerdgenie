@@ -145,3 +145,35 @@ func TestAFolderThatCannotBeMadeCostsTheFileAndNotThePicture(t *testing.T) {
 		t.Errorf("with a folder that cannot be made, the answer reads:\n%s\nand carries a picture: %v", output.Text, output.Picture != "")
 	}
 }
+
+type unmarkedFakeWorker struct {
+	*testkit.FakeBrowserWorker
+	unmarkedCalls int
+}
+
+func (w *unmarkedFakeWorker) ScreenshotUnmarked(ctx context.Context) (contract.Screenshot, error) {
+	w.unmarkedCalls++
+	shot, err := w.FakeBrowserWorker.Screenshot(ctx)
+	shot.Marks = nil
+	return shot, err
+}
+
+func TestUnmarkedScreenshotSkipsMarksWhenRequested(t *testing.T) {
+	inner := testkit.NewFakeBrowserWorker()
+	if _, err := inner.Open(context.Background(), testkit.FixtureSimplePage); err != nil {
+		t.Fatalf("cannot open the fixture page: %v", err)
+	}
+	worker := &unmarkedFakeWorker{FakeBrowserWorker: inner}
+	tool := browsershot.New(browsershot.Settings{Browser: worker, SavesTo: t.TempDir()})
+
+	output, err := run(t, tool, map[string]any{"intent": "clean QA shot", "marks": false})
+	if err != nil {
+		t.Fatalf("unmarked screenshot failed: %v", err)
+	}
+	if worker.unmarkedCalls != 1 {
+		t.Fatalf("expected ScreenshotUnmarked to be called once, got %d", worker.unmarkedCalls)
+	}
+	if strings.Contains(output.Text, "numbered on the picture") {
+		t.Errorf("unmarked screenshot should not list numbered marks:\n%s", output.Text)
+	}
+}

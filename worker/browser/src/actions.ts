@@ -213,9 +213,36 @@ export function normalizeKeyCombo(key: string): string {
     .join("+");
 }
 
+/** Key combos that mean reload in a desktop browser but are no-ops in Playwright keyboard.press. */
+const RELOAD_KEYS: ReadonlySet<string> = new Set([
+  "F5",
+  "Control+r",
+  "Control+R",
+  "Control+Shift+r",
+  "Control+Shift+R",
+  "Meta+r",
+  "Meta+R",
+  "Meta+Shift+r",
+  "Meta+Shift+R",
+]);
+
+/** Whether a key combo is a browser reload shortcut (F5, Ctrl+R, Cmd+R). */
+export function isReloadKey(key: string): boolean {
+  return RELOAD_KEYS.has(normalizeKeyCombo(key));
+}
+
+/** Reload the active page and wait for DOM content to load. */
+export async function reloadPage(page: Page): Promise<void> {
+  await page.reload({ waitUntil: "domcontentloaded", timeout: 30_000 });
+}
+
 /** Press one key or key combination, turning unknown key names into a parameter error rather than a Chrome crash. */
 export async function pressOneKey(session: Session, page: Page, key: string): Promise<void> {
   const normalized = normalizeKeyCombo(key);
+  if (RELOAD_KEYS.has(normalized)) {
+    await reloadPage(page);
+    return;
+  }
   try {
     await page.keyboard.press(normalized);
   } catch (error) {

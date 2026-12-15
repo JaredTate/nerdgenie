@@ -22,7 +22,7 @@ const ThePictureIsSavedAt = "the picture is saved at "
 // VisualCheckPrompt closes every new screenshot so the model inspects each
 // visible element individually for rendering, layout, or craft defects instead
 // of rubber-stamping broken geometry or UI during a screenshot checklist.
-const VisualCheckPrompt = "before your next call, inspect each visible element individually and list what is wrong or unfinished: check geometry and alignment (clipping, detached or floating parts, inverted faces, shadow stripes), layout and UI (overlapping, cut-off, or misaligned labels, gauges, or controls), and craft (crude boxes, blank areas, stalled animation) — never call a shot clean without checking each part, and fix defects before marking any visual step done\n"
+const VisualCheckPrompt = "before your next call, inspect each visible element individually and list what is wrong or unfinished: check visibility and lighting (washed-out fog/haze, pitch-black surfaces, bad camera framing, missing shadows), geometry and textures (clipping, detached or floating parts, inverted faces, crude untextured boxes), layout and UI (overlapping, cut-off, or misaligned labels, gauges, or controls), and craft (blank areas, stalled animation) — never call a shot clean without checking each part, and fix defects before marking any visual step done\n"
 
 // TheSamePictureOpens begins the result of a picture that is the same as the
 // last one taken at its size: run 23's visual QA took eleven screenshots,
@@ -77,15 +77,23 @@ func (tool *Tool) Spec() contract.ToolSpec {
 			"and shows it to you; use it to check what a page or a canvas really looks like.",
 		Fields: []contract.ToolField{
 			{Name: "intent", Type: "string", Description: "What this look is for, in one line.", Required: true},
+			{Name: "marks", Type: "boolean", Description: "Draw numbered click badges on the picture (default true; pass false for clean visual QA)."},
 		},
 		Classes: []contract.PermissionClass{contract.ClassNetwork},
 	}
+}
+
+// unmarkedScreenshotter is optionally implemented by a browser worker that
+// supports taking clean screenshots without numbered click badges.
+type unmarkedScreenshotter interface {
+	ScreenshotUnmarked(ctx context.Context) (contract.Screenshot, error)
 }
 
 // Run takes the picture, saves it, and hands it back with its numbered marks.
 func (tool *Tool) Run(ctx context.Context, written json.RawMessage) (contract.ToolOutput, error) {
 	asked := struct {
 		Intent string `json:"intent"`
+		Marks  *bool  `json:"marks"`
 	}{}
 	if err := json.Unmarshal(written, &asked); err != nil {
 		return contract.ToolOutput{}, fmt.Errorf("the arguments could not be read, so write intent as one line: %w", err)
@@ -96,7 +104,20 @@ func (tool *Tool) Run(ctx context.Context, written json.RawMessage) (contract.To
 	if tool.settings.Browser == nil {
 		return contract.ToolOutput{}, errors.New("no browser is wired to this tool, so it cannot take a picture")
 	}
-	picture, err := tool.settings.Browser.Screenshot(ctx)
+	wantMarks := asked.Marks == nil || *asked.Marks
+	var (
+		picture contract.Screenshot
+		err     error
+	)
+	if !wantMarks {
+		if clean, ok := tool.settings.Browser.(unmarkedScreenshotter); ok {
+			picture, err = clean.ScreenshotUnmarked(ctx)
+		} else {
+			picture, err = tool.settings.Browser.Screenshot(ctx)
+		}
+	} else {
+		picture, err = tool.settings.Browser.Screenshot(ctx)
+	}
 	if err != nil {
 		return contract.ToolOutput{}, fmt.Errorf("cannot take a picture of the page: %w", err)
 	}
@@ -110,12 +131,14 @@ func (tool *Tool) Run(ctx context.Context, written json.RawMessage) (contract.To
 	}
 	text.WriteString(framesLine(picture.FramesDrawn, picture.Visible))
 	tool.rememberThePicture(picture.PNGBase64, path)
-	if len(picture.Marks) == 0 {
-		text.WriteString("nothing on the page is numbered, because nothing on it can be clicked\n")
-	} else {
-		text.WriteString("numbered on the picture:\n")
-		for _, mark := range picture.Marks {
-			fmt.Fprintf(text, "%d %s %q (%s)\n", mark.Number, mark.Role, mark.Name, mark.Ref)
+	if wantMarks {
+		if len(picture.Marks) == 0 {
+			text.WriteString("nothing on the page is numbered, because nothing on it can be clicked\n")
+		} else {
+			text.WriteString("numbered on the picture:\n")
+			for _, mark := range picture.Marks {
+				fmt.Fprintf(text, "%d %s %q (%s)\n", mark.Number, mark.Role, mark.Name, mark.Ref)
+			}
 		}
 	}
 	text.WriteString(VisualCheckPrompt)

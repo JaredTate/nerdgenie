@@ -1,0 +1,122 @@
+package context
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/JaredTate/nerdgenie/internal/contract"
+)
+
+// TestPictureOnlyUserMessageDoesNotDropTextAsOrphan proves that a user message
+// carrying text alongside picture-only ToolResults (CallID == "") keeps its
+// text in the built request instead of being silently dropped by
+// withoutOrphanResults.
+func TestPictureOnlyUserMessageDoesNotDropTextAsOrphan(t *testing.T) {
+	builder := newGoldenBuilder(t)
+	request, err := builder.Build(context.Background(), BuildInput{
+		ContextLength: 32000,
+		Messages: []contract.Message{
+			{
+				Role: contract.RoleUser,
+				Text: "Task goal:\nbuild the flight simulator HUD\nDone lines:\n- HUD renders cleanly",
+				ToolResults: []contract.ToolResult{
+					{Label: "r2", Picture: "c2hvdC1vbmU="},
+				},
+			},
+			{Role: contract.RoleUser, Text: "Inspect the screenshot."},
+		},
+	})
+	if err != nil {
+		t.Fatalf("Build returned error: %v", err)
+	}
+	foundGoal := false
+	foundPicture := false
+	for _, msg := range request.Messages {
+		if strings.Contains(msg.Text, "Task goal:") && strings.Contains(msg.Text, "HUD renders cleanly") {
+			foundGoal = true
+		}
+		for _, res := range msg.ToolResults {
+			if res.Picture == "c2hvdC1vbmU=" {
+				foundPicture = true
+			}
+		}
+	}
+	if !foundGoal {
+		t.Fatalf("Build silently dropped Messages[0] containing Task goal; got messages: %#v", request.Messages)
+	}
+	if !foundPicture {
+		t.Fatalf("Build did not carry the screenshot in the closing pictures message")
+	}
+}
+
+// TestEmptyTaskIDDoesNotResetEvictionWatermark proves that an auxiliary call
+// with no task ID (such as visual critic, review, or rethink) does not wipe
+// the active task's chunk-eviction watermark.
+func TestEmptyTaskIDDoesNotResetEvictionWatermark(t *testing.T) {
+	builder := newGoldenBuilder(t)
+	big := strings.Repeat("word ", 600)
+	history := []contract.Message{
+		{Role: contract.RoleUser, Text: "first " + big},
+		{Role: contract.RoleAssistant, Text: "second " + big},
+		{Role: contract.RoleUser, Text: "third " + big},
+		{Role: contract.RoleAssistant, Text: "fourth " + big},
+		{Role: contract.RoleUser, Text: "fifth " + big},
+	}
+	taskRec := contract.Record{
+		Header: contract.Header{Kind: contract.RecordTask, ID: "42"},
+		Goal:   contract.Goal{Ask: "long task"},
+	}
+
+	// First build overflows and establishes an eviction watermark for task 42.
+	first, err := builder.Build(context.Background(), BuildInput{
+		ContextLength: 12000,
+		Record:        taskRec,
+		Messages:      history,
+	})
+	if err != nil {
+		t.Fatalf("first Build failed: %v", err)
+	}
+	// Find the first history message kept after overflow eviction.
+	firstKept := ""
+	for _, m := range first.Messages {
+		if strings.Contains(m.Text, "word word") {
+			firstKept = m.Text
+			break
+		}
+	}
+	if firstKept == "" || strings.HasPrefix(firstKept, "first ") {
+		t.Fatalf("expected overflow eviction to drop oldest history message, kept %q", firstKept[:min(len(firstKept), 40)])
+	}
+
+	// Auxiliary call with empty Record.Header.ID must NOT reset task 42's watermark.
+	if _, err := builder.Build(context.Background(), BuildInput{
+		ContextLength: 32000,
+		Messages:      []contract.Message{{Role: contract.RoleUser, Text: "visual critic check"}},
+	}); err != nil {
+		t.Fatalf("auxiliary Build failed: %v", err)
+	}
+
+	// Next turn of task 42 with one tiny extra message must keep the exact same
+	// first kept message (same eviction watermark), not shift back to an older message.
+	nextHistory := append(append([]contract.Message(nil), history...), contract.Message{Role: contract.RoleAssistant, Text: "tiny follow-up"})
+	second, err := builder.Build(context.Background(), BuildInput{
+		ContextLength: 12000,
+		Record:        taskRec,
+		Messages:      nextHistory,
+	})
+	if err != nil {
+		t.Fatalf("second Build failed: %v", err)
+	}
+	secondKept := ""
+	for _, m := range second.Messages {
+		if strings.Contains(m.Text, "word word") {
+			secondKept = m.Text
+			break
+		}
+	}
+	if secondKept != firstKept {
+		t.Fatalf("auxiliary empty-taskID Build reset eviction watermark: first kept %q, second kept %q",
+			firstKept[:min(len(firstKept), 30)], secondKept[:min(len(secondKept), 30)])
+	}
+}

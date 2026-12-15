@@ -51,6 +51,9 @@ func (running *run) runTheTestsAfter(ctx context.Context, call contract.ToolCall
 	if failed || running.testCommand == "" || (call.Name != contract.ToolWrite && call.Name != contract.ToolEdit) {
 		return ""
 	}
+	if path := strings.ToLower(strings.TrimSpace(fieldOfCall(call, "path"))); strings.HasSuffix(path, ".md") || strings.HasSuffix(path, ".txt") {
+		return ""
+	}
 	shell, found := running.tools().Lookup(contract.ToolShell)
 	if !found {
 		return ""

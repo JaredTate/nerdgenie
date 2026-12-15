@@ -21,9 +21,13 @@ import type { Session } from "./session.js";
  * open dialog is settled by definition: nothing more can happen on it until
  * somebody answers the dialog, and asking it anything would only hang.
  */
+/** How many consecutive busy polls indicate a continuous 60Hz HUD/animation loop. */
+const CONTINUOUS_CHURN_POLLS = 5;
+
 export async function settle(session: Session, page: Page): Promise<boolean> {
   const startedAt = Date.now();
   const giveUpAt = startedAt + SETTLE_LIMIT_MS;
+  let continuousBusyPolls = 0;
   for (;;) {
     if (session.dialogOn(page) !== null) {
       return true;
@@ -34,7 +38,8 @@ export async function settle(session: Session, page: Page): Promise<boolean> {
       // still for a minute would otherwise count as settled before the browser had
       // even begun to act on the press.
       const sinceTheAction = Date.now() - startedAt;
-      const quiet = Math.min(await quietFor(page), sinceTheAction);
+      const rawQuiet = await quietFor(page);
+      const quiet = Math.min(rawQuiet, sinceTheAction);
       if (quiet >= SETTLE_QUIET_MS) {
         // A page can be perfectly still and still be on its way somewhere else:
         // the browser has taken the request but not yet thrown the document
@@ -45,7 +50,20 @@ export async function settle(session: Session, page: Page): Promise<boolean> {
           .catch(() => {});
         return true;
       }
+      if (rawQuiet < SETTLE_POLL_MS) {
+        continuousBusyPolls += 1;
+        if (continuousBusyPolls >= CONTINUOUS_CHURN_POLLS) {
+          const ready = await page.evaluate("document.readyState").catch(() => "");
+          if (ready === "complete") {
+            session.log("the page is continuously updating (live HUD/animation), so it was read as it stood.");
+            return false;
+          }
+        }
+      } else {
+        continuousBusyPolls = 0;
+      }
     } catch {
+      continuousBusyPolls = 0;
       // The page is between documents, which means a move to a new address is
       // under way. Wait for the new document and then start looking again.
       const left = giveUpAt - Date.now();

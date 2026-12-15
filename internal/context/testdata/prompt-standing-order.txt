@@ -35,6 +35,15 @@ Write a file inside the allowed folders. Do not use it to edit part of a file.
   path (string): where to write
 
 === message 1 from the user ===
+**What you know, from USER.md and MEMORY.md.** These are yours to add to with the `memory` tool.
+
+**What is true about the user, from USER.md.**
+The user is Jared. He works on DigiByte and prefers short answers.
+
+**What is true about the world, from MEMORY.md.**
+DigiByte launched on the tenth of January 2014.
+
+=== message 2 from the user ===
 **The job this task belongs to.** It changes only when one of its tasks finishes.
 
 # job 3   running   0 of 4 tasks done
@@ -43,7 +52,7 @@ Tasks:
 - [ ] t1 write the post
 - [ ] t2 post it
 
-=== message 2 from the user ===
+=== message 3 from the user ===
 **The project's standing order (NERDGENIE.md, 12 lines):** its rules and how to run and test it. The task's own rules come after it and win.
 
 # Tater Tots Tetris
@@ -59,7 +68,7 @@ A browser Tetris with two hazards.
 - Tests first.
 - Hazard values live in src/config.js.
 
-=== message 3 from the user ===
+=== message 4 from the user ===
 **The task record, part one: the goal and the rules.** These change rarely.
 
 ## Goal
@@ -68,15 +77,6 @@ Ask: "Post a tweet about the DigiByte anniversary. Use the product notes and kee
 ## Rules
 Corrections:
 - C1 "no, lead with the date not the features"
-
-=== message 4 from the user ===
-**What you know, from USER.md and MEMORY.md.** These are yours to add to with the `memory` tool.
-
-**What is true about the user, from USER.md.**
-The user is Jared. He works on DigiByte and prefers short answers.
-
-**What is true about the world, from MEMORY.md.**
-DigiByte launched on the tenth of January 2014.
 
 === message 5 from the assistant ===
 Nothing has been read yet. I will start with the product notes.

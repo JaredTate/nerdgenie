@@ -10,7 +10,16 @@ package repair
 
 import (
 	"regexp"
+	"strings"
 )
+
+// StripThinking removes <think>...</think> blocks and leading orphan </think>
+// tags from a plain-text model reply (such as tools-off review, architecture,
+// visual critic, or rethink calls).
+func StripThinking(text string) string {
+	parts, _ := withoutThinking(text)
+	return strings.TrimSpace(strings.Join(parts, ""))
+}
 
 // The tags a reasoning model puts around the part of its reply it is saying to
 // itself. They are matched whatever case the model wrote them in, and they are

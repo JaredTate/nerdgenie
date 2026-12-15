@@ -94,9 +94,9 @@ func (builder *Builder) messagesFor(input BuildInput, parts recordParts, known s
 	}
 
 	below := make([]contract.Message, 0,
-		len(perTask)+len(whatIsKnown)+len(pinned)+len(onTheTable)+len(recordBody)+len(recordResults)+len(hint)+len(recordHeader)+len(pictured)+len(nextStep))
-	below = append(below, perTask...)
+		len(whatIsKnown)+len(perTask)+len(pinned)+len(onTheTable)+len(recordBody)+len(recordResults)+len(hint)+len(recordHeader)+len(pictured)+len(nextStep))
 	below = append(below, whatIsKnown...)
+	below = append(below, perTask...)
 	below = append(below, pinned...)
 	below = append(below, onTheTable...)
 	below = append(below, recordBody...)

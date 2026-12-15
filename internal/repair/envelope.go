@@ -51,6 +51,9 @@ func scan(text string) []candidate {
 	if found := scanTagBlocks(text); len(found) > 0 {
 		return found
 	}
+	if found := scanBareXMLFunctions(text); len(found) > 0 {
+		return found
+	}
 	if found := scanCodeFences(text); len(found) > 0 {
 		return found
 	}
@@ -215,6 +218,28 @@ func callsInJSON(body string) ([]candidate, bool) {
 	return []candidate{one}, true
 }
 
+// scanBareXMLFunctions reads Qwen-style <function=name>...</function> blocks
+// emitted without an outer <tool_call> wrapper.
+func scanBareXMLFunctions(text string) []candidate {
+	indices := xmlFunctionBlock.FindAllStringIndex(text, maxCallsInOneReply+1)
+	if len(indices) == 0 {
+		return nil
+	}
+	found := make([]candidate, 0, len(indices))
+	for _, span := range indices {
+		parsed, ok := callsInXML(text[span[0]:span[1]])
+		if !ok {
+			found = append(found, candidate{start: span[0], end: span[1], unreadable: true})
+			continue
+		}
+		for _, one := range parsed {
+			one.start, one.end = span[0], span[1]
+			found = append(found, one)
+		}
+	}
+	return found
+}
+
 // callsInXML reads Qwen-style tagged tool calls written as
 // <function=name><parameter=key>value</parameter></function> inside a tool_call block.
 func callsInXML(body string) ([]candidate, bool) {
@@ -233,7 +258,7 @@ func callsInXML(body string) ([]candidate, bool) {
 			key := strings.TrimSpace(pair[1])
 			rawValue := strings.TrimPrefix(pair[2], "\n")
 			rawValue = strings.TrimSuffix(rawValue, "\n")
-			fields[key] = rawValue
+			fields[key] = typedXMLParamValue(rawValue)
 		}
 		encoded, err := json.Marshal(fields)
 		if err != nil {
@@ -242,6 +267,23 @@ func callsInXML(body string) ([]candidate, bool) {
 		found = append(found, candidate{name: name, arguments: encoded})
 	}
 	return found, len(found) > 0
+}
+
+// typedXMLParamValue decodes JSON-shaped XML parameter values (booleans,
+// numbers, objects, arrays) so non-string tool parameters stay strongly typed.
+func typedXMLParamValue(raw string) any {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return raw
+	}
+	first := trimmed[0]
+	if first == '{' || first == '[' || trimmed == "true" || trimmed == "false" || (first >= '0' && first <= '9') || first == '-' {
+		var decoded any
+		if err := json.Unmarshal([]byte(trimmed), &decoded); err == nil {
+			return decoded
+		}
+	}
+	return raw
 }
 
 // writtenCall is the JSON a model writes for one tool call: a name, and its

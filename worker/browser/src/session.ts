@@ -17,7 +17,7 @@ import type { RunningChrome } from "./chrome.js";
 import { noBrowserOpen } from "./errors.js";
 import { MAX_TABS } from "./limits.js";
 import type { Logger } from "./log.js";
-import { keystrokeGaps, type Chance, type Pacing, type Point } from "./pacing.js";
+import { keystrokeGaps, pacingForUrl, type Chance, type Pacing, type Point } from "./pacing.js";
 import { PageErrorBook } from "./page-errors.js";
 import { RefBook } from "./refs.js";
 import type { DialogReport, DownloadReport, Snapshot } from "./types.js";
@@ -263,8 +263,14 @@ export class Session {
     this.mousePlace = place;
   }
 
-  /** The gap to leave after each key, at this worker's pacing. */
-  keyGaps(keyCount: number): number[] {
-    return keystrokeGaps(this.pacing, keyCount, this.chance);
+  /** Pacing for one page: automatically fast on localhost and file URLs. */
+  effectivePacing(page: Page): Pacing {
+    return pacingForUrl(this.pacing, page.url());
+  }
+
+  /** The gap to leave after each key, at this worker's pacing for the page. */
+  keyGaps(keyCount: number, page?: Page): number[] {
+    const pacing = page ? this.effectivePacing(page) : this.pacing;
+    return keystrokeGaps(pacing, keyCount, this.chance);
   }
 }

@@ -15,6 +15,7 @@ import { noSuchReference, wrongParameters } from "./errors.js";
 import { findRef, type FoundTarget } from "./refs.js";
 import {
   clickHoldMs,
+  dragPath,
   mousePath,
   pauseMs,
   scrollDeltas,
@@ -93,13 +94,17 @@ async function middleOf(locator: Locator): Promise<Point | undefined> {
 
 /** Move the mouse there along a curve and press the button for a human length of time. */
 export async function pressMouseAt(session: Session, page: Page, at: Point): Promise<void> {
+  const pacing = session.effectivePacing(page);
   const from = session.mouseAt();
-  for (const step of mousePath(from, at, session.pacing, session.chance)) {
+  for (const step of mousePath(from, at, pacing, session.chance)) {
     await page.mouse.move(step.x, step.y);
   }
   session.mouseMovedTo(at);
   await page.mouse.down();
-  await wait(clickHoldMs(session.pacing, session.chance));
+  const hold = clickHoldMs(pacing, session.chance);
+  if (hold > 0) {
+    await wait(hold);
+  }
   await page.mouse.up();
 }
 
@@ -112,7 +117,10 @@ export async function clickTarget(session: Session, page: Page, target: FoundTar
     return;
   }
   await pressMouseAt(session, page, at);
-  await wait(pauseMs(session.pacing, session.chance));
+  const pause = pauseMs(session.effectivePacing(page), session.chance);
+  if (pause > 0) {
+    await wait(pause);
+  }
 }
 
 /** Click again at the place on the screen where the element was, and nowhere else. */
@@ -142,7 +150,10 @@ export async function clickAgainAtItsPlace(
  */
 export async function clickAtPoint(session: Session, page: Page, at: Point): Promise<void> {
   await pressMouseAt(session, page, at);
-  await wait(pauseMs(session.pacing, session.chance));
+  const pause = pauseMs(session.effectivePacing(page), session.chance);
+  if (pause > 0) {
+    await wait(pause);
+  }
 }
 
 /** Type into one element, one key at a time, with a small pause between keys. */
@@ -153,6 +164,7 @@ export async function typeIntoTarget(
   text: string,
   clearFirst: boolean,
 ): Promise<void> {
+  const pacing = session.effectivePacing(page);
   await readyToAct(target.locator);
   await target.locator.focus({ timeout: READY_LIMIT_MS });
   if (clearFirst) {
@@ -160,12 +172,18 @@ export async function typeIntoTarget(
     // page to watch the speed of.
     await target.locator.fill("", { timeout: READY_LIMIT_MS });
   }
-  const gaps = session.keyGaps(text.length);
+  const gaps = session.keyGaps(text.length, page);
   for (const [position, character] of [...text].entries()) {
     await page.keyboard.type(character);
-    await wait(gaps[position] ?? 0);
+    const gap = gaps[position] ?? 0;
+    if (gap > 0) {
+      await wait(gap);
+    }
   }
-  await wait(pauseMs(session.pacing, session.chance));
+  const pause = pauseMs(pacing, session.chance);
+  if (pause > 0) {
+    await wait(pause);
+  }
 }
 
 /** Common lowercase modifier and key aliases mapped to Playwright key names. */
@@ -251,7 +269,10 @@ export async function pressOneKey(session: Session, page: Page, key: string): Pr
     }
     throw error;
   }
-  await wait(pauseMs(session.pacing, session.chance));
+  const pause = pauseMs(session.effectivePacing(page), session.chance);
+  if (pause > 0) {
+    await wait(pause);
+  }
 }
 
 /**
@@ -285,7 +306,10 @@ export async function holdKey(
       await page.keyboard.up(part).catch(() => {});
     }
   }
-  await wait(pauseMs(session.pacing, session.chance));
+  const pause = pauseMs(session.effectivePacing(page), session.chance);
+  if (pause > 0) {
+    await wait(pause);
+  }
 }
 
 /** Wait on the page for animations, physics, or timed state changes to play out. */
@@ -300,11 +324,18 @@ export async function scrollInSteps(
   direction: "up" | "down",
   amount: number,
 ): Promise<void> {
+  const pacing = session.effectivePacing(page);
   for (const delta of scrollDeltas(direction, amount)) {
     await page.mouse.wheel(0, delta);
-    await wait(scrollPauseMs(session.pacing, session.chance));
+    const sp = scrollPauseMs(pacing, session.chance);
+    if (sp > 0) {
+      await wait(sp);
+    }
   }
-  await wait(pauseMs(session.pacing, session.chance));
+  const pause = pauseMs(pacing, session.chance);
+  if (pause > 0) {
+    await wait(pause);
+  }
 }
 
 /** Move the mouse smoothly onto one element to reveal menus or hover states. */
@@ -313,26 +344,34 @@ export async function hoverTarget(
   page: Page,
   target: FoundTarget,
 ): Promise<void> {
+  const pacing = session.effectivePacing(page);
   await readyToAct(target.locator);
   const destination = await middleOf(target.locator);
   if (destination !== undefined) {
-    for (const step of mousePath(session.mouseAt(), destination, session.pacing, session.chance)) {
+    for (const step of mousePath(session.mouseAt(), destination, pacing, session.chance)) {
       await page.mouse.move(step.x, step.y);
     }
     session.mouseMovedTo(destination);
   } else {
     await target.locator.hover({ timeout: READY_LIMIT_MS });
   }
-  await wait(pauseMs(session.pacing, session.chance));
+  const pause = pauseMs(pacing, session.chance);
+  if (pause > 0) {
+    await wait(pause);
+  }
 }
 
 /** Move the mouse smoothly to a viewport coordinate. */
 export async function hoverAtPoint(session: Session, page: Page, at: Point): Promise<void> {
-  for (const step of mousePath(session.mouseAt(), at, session.pacing, session.chance)) {
+  const pacing = session.effectivePacing(page);
+  for (const step of mousePath(session.mouseAt(), at, pacing, session.chance)) {
     await page.mouse.move(step.x, step.y);
   }
   session.mouseMovedTo(at);
-  await wait(pauseMs(session.pacing, session.chance));
+  const pause = pauseMs(pacing, session.chance);
+  if (pause > 0) {
+    await wait(pause);
+  }
 }
 
 /** Choose an option on a native <select> element by value or visible label. */
@@ -347,7 +386,12 @@ export async function selectOptionOnTarget(
   } catch {
     await target.locator.selectOption({ label: choice }, { timeout: READY_LIMIT_MS });
   }
-  await wait(pauseMs(session.pacing, session.chance));
+  const page = session.currentPageOrNone();
+  const pacing = page ? session.effectivePacing(page) : session.pacing;
+  const pause = pauseMs(pacing, session.chance);
+  if (pause > 0) {
+    await wait(pause);
+  }
 }
 
 /** Drag smoothly from one viewport point to another, always releasing the button. */
@@ -357,20 +401,24 @@ export async function dragPoints(
   from: Point,
   to: Point,
 ): Promise<void> {
-  for (const step of mousePath(session.mouseAt(), from, session.pacing, session.chance)) {
+  const pacing = session.effectivePacing(page);
+  for (const step of mousePath(session.mouseAt(), from, pacing, session.chance)) {
     await page.mouse.move(step.x, step.y);
   }
   session.mouseMovedTo(from);
   await page.mouse.down();
   try {
-    for (const step of mousePath(from, to, session.pacing, session.chance)) {
+    for (const step of dragPath(from, to, pacing, session.chance)) {
       await page.mouse.move(step.x, step.y);
     }
     session.mouseMovedTo(to);
   } finally {
     await page.mouse.up().catch(() => {});
   }
-  await wait(pauseMs(session.pacing, session.chance));
+  const pause = pauseMs(pacing, session.chance);
+  if (pause > 0) {
+    await wait(pause);
+  }
 }
 
 /** Move to an optional viewport coordinate and emit a mouse wheel delta for zooming or scrolling. */
@@ -385,5 +433,8 @@ export async function wheelAtPoint(
     session.mouseMovedTo(at);
   }
   await page.mouse.wheel(0, deltaY);
-  await wait(pauseMs(session.pacing, session.chance));
+  const pause = pauseMs(session.effectivePacing(page), session.chance);
+  if (pause > 0) {
+    await wait(pause);
+  }
 }

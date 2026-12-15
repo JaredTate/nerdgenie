@@ -11,6 +11,7 @@ import (
 	"github.com/JaredTate/nerdgenie/internal/contract"
 	"github.com/JaredTate/nerdgenie/internal/markdown"
 	"github.com/JaredTate/nerdgenie/internal/record"
+	"github.com/JaredTate/nerdgenie/internal/repair"
 )
 
 // ArchitectureFile is the page that says how a project is put together, one
@@ -280,15 +281,18 @@ func cutAtWords(body string, most int) (string, bool) {
 	return kept, true
 }
 
-// toolsOffThink caps reasoning effort for short bookkeeping calls (reviews,
-// architecture sections, and stall rethinks) at low — supported by every
-// provider and local chat template — while honoring off when the user turned
-// thinking off for the session.
-func (theLoop *Loop) toolsOffThink() contract.Think {
-	if theLoop.thinkFor(theLoop.options.Model.Name()) == contract.ThinkOff {
-		return contract.ThinkOff
+// applyToolsOffThink caps reasoning effort for short tools-off calls at low
+// without ever raising a config.toml or session think="off" setting up to low
+// (which would alter token #5 of Qwen4's prompt and bust the KV cache).
+func (theLoop *Loop) applyToolsOffThink(request *contract.Request) {
+	session := theLoop.thinkFor(theLoop.options.Model.Name())
+	request.ThinkCap = contract.ThinkLow
+	switch session {
+	case contract.ThinkDefault, contract.ThinkOff, contract.ThinkLow:
+		request.Think = session
+	default:
+		request.Think = contract.ThinkLow
 	}
-	return contract.ThinkLow
 }
 
 // askWithTheToolsOff makes one call with the tools off over the record and
@@ -316,12 +320,12 @@ func (theLoop *Loop) askWithToolsOffAndPrefix(ctx context.Context, background st
 	if err != nil {
 		return ""
 	}
-	request.Think = theLoop.toolsOffThink()
+	theLoop.applyToolsOffThink(&request)
 	reply, err := theLoop.options.Model.Send(ctx, request, nil)
 	if err != nil {
 		return ""
 	}
-	return reply.Text
+	return repair.StripThinking(reply.Text)
 }
 
 // MaxLoggedAnswerRunes is the most of a tools-off answer the log keeps. A

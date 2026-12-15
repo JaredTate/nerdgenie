@@ -19,6 +19,7 @@ const ThreeOptions = "You can answer the user, ask one question, or try differen
 // runTheCalls runs the tools one reply asked for, in order, and stops part way
 // through when something ends the task.
 func (running *run) runTheCalls(ctx context.Context, found repair.Result) (Outcome, bool, error) {
+	running.consecutiveCheckRefusals = 0
 	running.remember(contract.Message{Role: contract.RoleAssistant, Text: found.Text, ToolCalls: found.Calls})
 	if err := running.startTheRecord(ctx); err != nil {
 		return Outcome{}, false, err
@@ -27,7 +28,8 @@ func (running *run) runTheCalls(ctx context.Context, found repair.Result) (Outco
 	results := []contract.ToolResult{}
 	var ending *Outcome
 	for i, call := range found.Calls {
-		result, ended, err := running.oneCall(ctx, call, hasLaterEditCall(found.Calls[i+1:]))
+		deferAutoTest := (call.Name == contract.ToolWrite || call.Name == contract.ToolEdit) && shouldDeferAutoTest(found.Calls[i+1:], running.testCommand)
+		result, ended, err := running.oneCall(ctx, call, deferAutoTest)
 		if err != nil {
 			return Outcome{}, false, err
 		}
@@ -70,12 +72,29 @@ func (running *run) runTheCalls(ctx context.Context, found repair.Result) (Outco
 	return outcome, more, nil
 }
 
-// hasLaterEditCall reports whether any remaining tool call in the same reply is
-// another write or edit, so auto-test runs once after the batch lands instead
-// of redundantly after every intermediate file.
-func hasLaterEditCall(rest []contract.ToolCall) bool {
+// shouldDeferAutoTest reports whether a later call in the same reply is
+// another write/edit OR a shell call running tests, so auto-test runs once
+// after the batch lands instead of redundantly after intermediate files.
+func shouldDeferAutoTest(rest []contract.ToolCall, testCommand string) bool {
 	for _, c := range rest {
 		if c.Name == contract.ToolWrite || c.Name == contract.ToolEdit {
+			return true
+		}
+		if c.Name == contract.ToolShell {
+			cmd := strings.TrimSpace(fieldOfCall(c, "command"))
+			if cmd != "" && (cmd == strings.TrimSpace(testCommand) || looksLikeTestCommand(cmd)) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// looksLikeTestCommand recognizes common test-runner invocations in a shell call.
+func looksLikeTestCommand(cmd string) bool {
+	lower := strings.ToLower(cmd)
+	for _, marker := range []string{"npm test", "node --test", "go test", "pytest", "vitest", "jest", "cargo test"} {
+		if strings.Contains(lower, marker) {
 			return true
 		}
 	}
@@ -155,7 +174,9 @@ func (running *run) runAndRecord(ctx context.Context, call contract.ToolCall, as
 	if loops := running.listTheLoopsAfter(ctx, call, text); loops != "" {
 		text += "\n" + loops
 	}
-	text = running.checkTheExpectation(ctx, call, text, failed)
+	if !deferAutoTest {
+		text = running.checkTheExpectation(ctx, call, text, failed)
+	}
 	if testsFirst != "" {
 		text = testsFirst + "\n" + text
 	}

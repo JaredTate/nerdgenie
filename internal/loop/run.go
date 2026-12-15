@@ -163,6 +163,8 @@ type run struct {
 	changedSinceLastShot       bool
 	upcomingJobTasks           []string
 	visualCriticRefusals       int
+	staleShotRefusals          int
+	consecutiveCheckRefusals   int
 	visualCriticPassedHash     string
 	thingsRead                 map[string]bool
 	// thingsSaid is every answer a look or a command has given this task, so

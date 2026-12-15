@@ -21,6 +21,7 @@ const (
 	// on whichever round the model first recorded them, so they ride in Body
 	// alongside the done list.
 	whyPrefix     = "Why: "
+	namePrefix    = "Name: "
 	stopWhenLabel = "Stop and tell the user if:"
 )
 
@@ -70,10 +71,11 @@ func splitRecord(held contract.Record) recordParts {
 	}
 	body, results := cutOutTheResults(lines[workAt:])
 	stable, doneList := cutOutLabeledList(lines[goalAt:workAt], doneListLabel)
+	stable, nameLine := cutOutPrefixedLine(stable, namePrefix)
 	stable, whyLine := cutOutPrefixedLine(stable, whyPrefix)
 	stable, stopList := cutOutLabeledList(stable, stopWhenLabel)
-	bodyPrefix := make([]string, 0, 4)
-	for _, piece := range []string{doneList, whyLine, stopList, body} {
+	bodyPrefix := make([]string, 0, 5)
+	for _, piece := range []string{doneList, nameLine, whyLine, stopList, body} {
 		if piece != "" {
 			bodyPrefix = append(bodyPrefix, piece)
 		}

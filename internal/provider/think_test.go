@@ -158,3 +158,18 @@ func TestTheCodexCommandLineCarriesTheReasoningEffort(t *testing.T) {
 		}
 	}
 }
+
+func TestThinkCapNeverRaisesOffToLow(t *testing.T) {
+	offAlias := contract.ModelAlias{Name: "local", Think: contract.ThinkOff}
+	if got := thinkFor(contract.Request{ThinkCap: contract.ThinkLow}, offAlias); got != contract.ThinkOff {
+		t.Fatalf("ThinkCap=low raised alias ThinkOff to %q, want off", got)
+	}
+	highAlias := contract.ModelAlias{Name: "local", Think: contract.ThinkHigh}
+	if got := thinkFor(contract.Request{ThinkCap: contract.ThinkLow}, highAlias); got != contract.ThinkLow {
+		t.Fatalf("ThinkCap=low did not cap alias ThinkHigh: got %q, want low", got)
+	}
+	emptyAlias := contract.ModelAlias{Name: "local", Think: contract.ThinkDefault}
+	if got := thinkFor(contract.Request{ThinkCap: contract.ThinkLow}, emptyAlias); got != contract.ThinkDefault {
+		t.Fatalf("ThinkCap=low raised empty alias ThinkDefault to %q, want empty", got)
+	}
+}

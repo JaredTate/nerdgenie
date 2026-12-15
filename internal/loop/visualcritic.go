@@ -4,10 +4,14 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/JaredTate/nerdgenie/internal/contract"
+	"github.com/JaredTate/nerdgenie/internal/repair"
 )
+
+var verdictLinePattern = regexp.MustCompile(`(?i)^(?:final\s+|overall\s+)?verdict\s*[:\-—]\s*(PASS|FAIL)\b`)
 
 const (
 	// MaxVisualCriticPictures is how many newest screenshots ride into the
@@ -60,13 +64,13 @@ func (running *run) critiqueThePictures(ctx context.Context, held contract.Recor
 	if !running.theLoop.options.Vision || len(running.recentPictures) == 0 || len(held.Goal.DoneWhen) == 0 {
 		return "", nil
 	}
-	if running.visualCriticRefusals >= MaxVisualCriticRefusals {
-		return "", nil
-	}
-	if running.changedSinceLastShot {
-		running.visualCriticRefusals++
+	if running.changedSinceLastShot && running.staleShotRefusals < MaxVisualCriticRefusals {
+		running.staleShotRefusals++
 		running.refusedByACheck = true
 		return "You edited files after taking your latest screenshot. Reload the page and take a fresh screenshot to verify your changes before closing.", nil
+	}
+	if running.visualCriticRefusals >= MaxVisualCriticRefusals {
+		return "", nil
 	}
 	fingerprint := fingerprintPictures(running.recentPictures)
 	if fingerprint == running.visualCriticPassedHash {
@@ -118,12 +122,12 @@ func (running *run) askVisualCritic(ctx context.Context, brief string, pictures 
 	if err != nil {
 		return ""
 	}
-	request.Think = running.theLoop.toolsOffThink()
+	running.theLoop.applyToolsOffThink(&request)
 	reply, err := running.theLoop.options.Model.Send(ctx, request, nil)
 	if err != nil {
 		return ""
 	}
-	return reply.Text
+	return repair.StripThinking(reply.Text)
 }
 
 // visualCriticBrief formats only the task's goal, done lines, and upcoming
@@ -162,25 +166,24 @@ func visualCriticBrief(held contract.Record, upcoming []string) string {
 // observations-first replies ending in "VERDICT: FAIL" / "VERDICT: PASS" as
 // well as legacy line-1 "FAIL" / "PASS" replies.
 func ParseVisualCriticVerdict(reply string) (bool, string) {
+	reply = repair.StripThinking(reply)
 	lines := strings.Split(reply, "\n")
 	for index := len(lines) - 1; index >= 0; index-- {
 		cleaned := strings.TrimSpace(strings.Trim(lines[index], "*#_` "))
 		if cleaned == "" {
 			continue
 		}
-		upper := strings.ToUpper(cleaned)
-		if rest, ok := strings.CutPrefix(upper, "VERDICT:"); ok {
-			verdict := strings.TrimSpace(strings.Trim(rest, "*#_` "))
-			if strings.HasPrefix(verdict, "FAIL") {
+		// Strip inline bold/code markers around the label (e.g. "**Verdict** - FAIL").
+		normalized := strings.ReplaceAll(strings.ReplaceAll(cleaned, "*", ""), "`", "")
+		if match := verdictLinePattern.FindStringSubmatch(normalized); match != nil {
+			if strings.EqualFold(match[1], "FAIL") {
 				obs := strings.TrimSpace(strings.Join(lines[:index], "\n"))
 				if obs != "" {
 					return true, obs
 				}
 				return true, cleaned
 			}
-			if strings.HasPrefix(verdict, "PASS") {
-				return false, ""
-			}
+			return false, ""
 		}
 	}
 	for index, line := range lines {

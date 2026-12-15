@@ -159,6 +159,11 @@ type Request struct {
 	// nobody has chosen one, and then the level on the model alias in
 	// config.toml stands.
 	Think Think
+	// ThinkCap is an optional ceiling on the effective think level for short
+	// tools-off bookkeeping calls (review, architecture section, visual critic,
+	// rethink). Unlike Think, it only lowers high/medium/xhigh/max down to the
+	// cap and never raises off or empty up to low.
+	ThinkCap Think
 }
 
 // FinishReason says why the model stopped writing.

@@ -429,6 +429,7 @@ internal/context/cacheprefix_test.go
 internal/context/cacheshape_test.go
 internal/context/cost.go
 internal/context/cost_test.go
+internal/context/criticcache_test.go
 internal/context/doc.go
 internal/context/donelist_test.go
 internal/context/donelisttail_test.go
@@ -772,6 +773,7 @@ internal/loop/sectionmatch_test.go
 internal/loop/situation.go
 internal/loop/skillbudget_test.go
 internal/loop/standingorder_test.go
+internal/loop/statefulness_test.go
 internal/loop/stopcancels_test.go
 internal/loop/stopdone.go
 internal/loop/stopdone_test.go

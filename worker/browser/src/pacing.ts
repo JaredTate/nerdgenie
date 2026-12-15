@@ -13,8 +13,18 @@
  * a second code path.
  */
 
-/** How the worker paces itself. `fast` exists only for the tests. */
+import { isAPageOnThisMachine } from "./ask.js";
+
+/** How the worker paces itself. `fast` is used for tests and localhost/file pages. */
 export type Pacing = "human" | "fast";
+
+/** Localhost and file pages never need anti-bot human pacing delays. */
+export function pacingForUrl(pacing: Pacing, url: string): Pacing {
+  if (pacing === "fast" || isAPageOnThisMachine(url)) {
+    return "fast";
+  }
+  return "human";
+}
 
 /** Where the mouse is, in the page's own coordinates. */
 export interface Point {
@@ -112,6 +122,20 @@ export function mousePath(from: Point, to: Point, pacing: Pacing, chance: Chance
   }
   points[0] = from;
   points[points.length - 1] = to;
+  return points;
+}
+
+/** Points for a mouse drag: 5 linear steps in fast mode so canvas OrbitControls still see pointermove deltas. */
+export function dragPath(from: Point, to: Point, pacing: Pacing, chance: Chance): Point[] {
+  if (pacing !== "fast") {
+    return mousePath(from, to, pacing, chance);
+  }
+  const steps = 5;
+  const points: Point[] = [];
+  for (let step = 0; step <= steps; step += 1) {
+    const t = step / steps;
+    points.push({ x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t });
+  }
   return points;
 }
 

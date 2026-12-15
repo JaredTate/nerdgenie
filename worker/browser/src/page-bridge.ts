@@ -70,13 +70,24 @@ export class PageDidNotAnswer extends Error {
   }
 }
 
+const NEEDS_INSTALL = "__NERDGENIE_NEEDS_INSTALL__";
+
 /**
- * Run an expression inside a frame and give up after the deadline. A call that is
- * still outstanding is left to finish on its own and its failure is swallowed,
- * because nothing is waiting for it any more.
+ * Run an expression inside a frame and give up after the deadline. Probes for
+ * the already-installed page script first so repeated settle polls do not
+ * resend and re-parse the 14KB page script over CDP on every tick.
  */
 export async function askPage<T>(frame: Frame | Page, what: string, expression: string): Promise<T> {
-  const asked = frame.evaluate<T>(pageCall(expression));
+  const run = async (): Promise<T> => {
+    const fast = await frame.evaluate<T | typeof NEEDS_INSTALL>(
+      `typeof window.__nerdgenieScan === "function" ? (${expression}) : "${NEEDS_INSTALL}"`,
+    );
+    if (fast !== NEEDS_INSTALL) {
+      return fast;
+    }
+    return frame.evaluate<T>(pageCall(expression));
+  };
+  const asked = run();
   asked.catch(() => {});
   let timer: NodeJS.Timeout | undefined;
   const alarm = new Promise<never>((_, ringing) => {

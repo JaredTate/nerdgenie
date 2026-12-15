@@ -120,3 +120,56 @@ func TestEmptyTaskIDDoesNotResetEvictionWatermark(t *testing.T) {
 			firstKept[:min(len(firstKept), 30)], secondKept[:min(len(secondKept), 30)])
 	}
 }
+
+// TestSettingNameMidTaskDoesNotBustStablePrefix proves that setting Goal.Name
+// mid-task moves Name: into Body rather than mutating Stable above the
+// conversation.
+func TestSettingNameMidTaskDoesNotBustStablePrefix(t *testing.T) {
+	before := contract.Record{
+		Header: contract.Header{Kind: contract.RecordTask, ID: "10"},
+		Goal:   contract.Goal{Ask: "build a simulator"},
+	}
+	after := before
+	after.Goal.Name = "Flight Simulator"
+	p1 := splitRecord(before)
+	p2 := splitRecord(after)
+	if p1.Stable != p2.Stable {
+		t.Fatalf("setting Goal.Name changed Stable:\nbefore: %q\nafter:  %q", p1.Stable, p2.Stable)
+	}
+	if !strings.Contains(p2.Body, "Name: Flight Simulator") {
+		t.Fatalf("expected Name: Flight Simulator in Body, got:\n%s", p2.Body)
+	}
+}
+
+// TestWhatIsKnownSitsBeforePerTask proves that whatIsKnown sits before perTask
+// so auxiliary tools-off calls and sibling tasks in a job share its KV cache.
+func TestWhatIsKnownSitsBeforePerTask(t *testing.T) {
+	builder := newGoldenBuilder(t)
+	request, err := builder.Build(context.Background(), BuildInput{
+		ContextLength: 32000,
+		JobSummary:    "# job 1",
+		Record: contract.Record{
+			Header: contract.Header{Kind: contract.RecordTask, ID: "10"},
+			Goal:   contract.Goal{Ask: "build sim"},
+		},
+		Messages: []contract.Message{{Role: contract.RoleUser, Text: "build sim"}},
+	})
+	if err != nil {
+		t.Fatalf("Build failed: %v", err)
+	}
+	knownIdx, jobIdx := -1, -1
+	for i, m := range request.Messages {
+		switch {
+		case strings.HasPrefix(m.Text, whatIsKnownHeading):
+			knownIdx = i
+		case strings.HasPrefix(m.Text, jobHeading):
+			jobIdx = i
+		}
+	}
+	if knownIdx < 0 || jobIdx < 0 {
+		t.Fatalf("missing expected messages: known=%d job=%d", knownIdx, jobIdx)
+	}
+	if knownIdx > jobIdx {
+		t.Errorf("whatIsKnown (%d) must sit before perTask/job (%d) for cross-task KV cache reuse", knownIdx, jobIdx)
+	}
+}

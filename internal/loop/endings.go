@@ -126,8 +126,11 @@ func (running *run) closeOrWait(ctx context.Context, text string, why contract.F
 		return outcome, false, err
 	}
 	if running.refusedByACheck {
-		running.remember(contract.Message{Role: contract.RoleUser, Text: problem + "\n" + ThreeOptions})
-		return Outcome{}, true, nil
+		running.consecutiveCheckRefusals++
+		if running.consecutiveCheckRefusals <= MaxDoneCheckNudges {
+			running.remember(contract.Message{Role: contract.RoleUser, Text: problem + "\n" + ThreeOptions})
+			return Outcome{}, true, nil
+		}
 	}
 	return running.backToWork(ctx, problem)
 }

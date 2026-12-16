@@ -281,18 +281,12 @@ func cutAtWords(body string, most int) (string, bool) {
 	return kept, true
 }
 
-// applyToolsOffThink caps reasoning effort for short tools-off calls at low
-// without ever raising a config.toml or session think="off" setting up to low
-// (which would alter token #5 of Qwen4's prompt and bust the KV cache).
+// applyToolsOffThink bounds short tools-off calls via ThinkCap=low while
+// keeping request.Think at the session level so local llama-server models can
+// keep token #5 (reasoning_effort) identical and cap only reasoning_budget_tokens.
 func (theLoop *Loop) applyToolsOffThink(request *contract.Request) {
-	session := theLoop.thinkFor(theLoop.options.Model.Name())
+	request.Think = theLoop.thinkFor(theLoop.options.Model.Name())
 	request.ThinkCap = contract.ThinkLow
-	switch session {
-	case contract.ThinkDefault, contract.ThinkOff, contract.ThinkLow:
-		request.Think = session
-	default:
-		request.Think = contract.ThinkLow
-	}
 }
 
 // askWithTheToolsOff makes one call with the tools off over the record and

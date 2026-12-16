@@ -437,9 +437,9 @@ func (running *run) oneRound(ctx context.Context) (Outcome, bool, error) {
 	}
 	running.failedParses = 0
 	if len(found.Calls) == 0 {
-		return running.endOfTurn(ctx, found.Text, reply.Finish)
+		return running.endOfTurn(ctx, found.Text, reply.Reasoning, reply.Finish)
 	}
-	return running.runTheCalls(ctx, found)
+	return running.runTheCalls(ctx, found, reply.Reasoning)
 }
 
 // callTheModel builds the working context and makes one call, streaming the

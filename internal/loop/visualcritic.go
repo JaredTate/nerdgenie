@@ -15,23 +15,28 @@ var verdictLinePattern = regexp.MustCompile(`(?i)^(?:final\s+|overall\s+)?verdic
 
 const (
 	// MaxVisualCriticPictures is how many newest screenshots ride into the
-	// fresh-context visual critic check at task closeout.
-	MaxVisualCriticPictures = 2
+	// fresh-context visual critic check at task closeout. Three keeps an
+	// exterior verification view even when two cockpit/detail shots follow it.
+	MaxVisualCriticPictures = 3
 	// MaxVisualCriticRefusals caps how many times the visual critic may send
 	// the builder back so a fix after refusal #1 is re-checked with a fresh
 	// screenshot without burning a multi-task job's time budget.
 	MaxVisualCriticRefusals = 2
 )
 
+// VisualRefusalProbeGuidance directs the builder to measure 3D occlusion,
+// positions, or pixel brightness via one browser_read probe before editing.
+const VisualRefusalProbeGuidance = "Before editing 3D positions, cameras, or lighting, run one browser_read probe (raycast, bounding box, or pixel RGB check) to measure the exact geometry/brightness instead of guessing coordinates across multiple screenshots."
+
 // TheVisualCriticPrompt asks a clean, zero-history vision call to judge the
 // latest screenshots against the task goal without sunk-cost builder bias.
 const TheVisualCriticPrompt = `You are an independent visual QA critic inspecting the latest screenshot(s) for this task.
 Judge ONLY what THIS task's goal and done lines claim to build; ignore features scheduled for later tasks.
 Write 3-4 short bullet observations FIRST covering:
-- Visibility, fog/haze, lighting, and contrast (flag washed-out/whiteout fog, pitch-black views, or obscured scenes)
-- 3D geometry, textures/materials, alignment, and craft (flag detached, floating, clipping, inverted, or crude untextured parts)
+- Visibility, fog/haze, lighting, and contrast (flag washed-out/whiteout fog, pitch-black views, grazing darkness, tone-mapping seams, or obscured scenes)
+- 3D geometry, textures/materials, alignment, and craft (flag detached, floating, clipping, inverted, or crude untextured/untapered box parts, unlit MeshBasicMaterial hacks on lit surfaces, or flat featureless terrain lacking elevation/horizon blend)
 - HUD/UI layout and legibility (flag clipped, overlapping, cut-off, or misaligned text, gauges, labels, or controls)
-- Missing elements or obvious unfinished placeholders required by THIS task's done lines
+- Missing elements or obvious unfinished placeholders required by THIS task's done lines (do not excuse crude visuals as software-rendering/SwiftShader limits)
 
 Then on the LAST line write exactly one of:
 VERDICT: PASS
@@ -96,6 +101,7 @@ func (running *run) critiqueThePictures(ctx context.Context, held contract.Recor
 		_, _ = running.keeper.AddResult(ctx, "visual critic: FAIL", reply)
 	}
 	return "Independent visual QA found defects in the latest screenshots:\n" + defects +
+		"\n" + VisualRefusalProbeGuidance +
 		"\nFix these defects, take fresh screenshots to verify, then close.", nil
 }
 

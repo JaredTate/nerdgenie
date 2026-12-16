@@ -86,8 +86,8 @@ func TestToolsOffCallsCapThinkingAtLow(t *testing.T) {
 	if sent[0].Think != contract.ThinkHigh {
 		t.Errorf("main tool call used think=%q, want high", sent[0].Think)
 	}
-	if review := sent[len(sent)-1]; review.Think != contract.ThinkLow {
-		t.Errorf("tools-off review call used think=%q, want low", review.Think)
+	if review := sent[len(sent)-1]; review.Think != contract.ThinkHigh || review.ThinkCap != contract.ThinkLow {
+		t.Errorf("tools-off review call used think=%q cap=%q, want think=high (for local KV prefix reuse) and cap=low", review.Think, review.ThinkCap)
 	}
 
 	off := newHarness(t, []testkit.Step{

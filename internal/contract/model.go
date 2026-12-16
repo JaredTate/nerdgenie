@@ -135,6 +135,9 @@ type Message struct {
 	// Text is the plain text of the message, which may be empty when the message
 	// carries only tool calls or tool results.
 	Text string
+	// Reasoning is the model's hidden thinking for an assistant turn, echoed
+	// back to local servers that preserve interleaved reasoning across turns.
+	Reasoning string
 	// ToolCalls are the calls the model asked for, on an assistant message.
 	ToolCalls []ToolCall
 	// ToolResults are the results the harness returned, on a user message.
@@ -205,6 +208,8 @@ type Usage struct {
 type Reply struct {
 	// Text is the model's plain text, already streamed to the caller in deltas.
 	Text string
+	// Reasoning is the hidden thinking text streamed by reasoning models.
+	Reasoning string
 	// ToolCalls are the tools it asked for.
 	ToolCalls []ToolCall
 	// Finish says why it stopped.

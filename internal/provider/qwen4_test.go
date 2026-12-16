@@ -136,10 +136,12 @@ func TestLocalOpenAISendsReasoningBudgetForThinkLevels(t *testing.T) {
 		wantBudget  int
 		wantPresent bool
 	}{
-		{"low", contract.ThinkLow, 16384, 1024, true},
-		{"medium", contract.ThinkMedium, 16384, 2048, true},
-		{"high", contract.ThinkHigh, 16384, 4096, true},
-		{"xhigh", contract.ThinkXHigh, 16384, 8192, true},
+		{"low", contract.ThinkLow, 16384, 2048, true},
+		{"medium", contract.ThinkMedium, 16384, 4096, true},
+		{"high at 16k reserves half", contract.ThinkHigh, 16384, 8192, true},
+		{"high at 32k gets full 16k", contract.ThinkHigh, 32768, 16384, true},
+		{"xhigh at 48k gets full 32k", contract.ThinkXHigh, 49152, 32768, true},
+		{"xhigh at 32k reserves 8k output tail", contract.ThinkXHigh, 32768, 24576, true},
 		{"clamped to half output cap", contract.ThinkHigh, 4096, 2048, true},
 		{"max unrestricted", contract.ThinkMax, 16384, 0, false},
 		{"off disabled", contract.ThinkOff, 16384, 0, false},
@@ -373,5 +375,102 @@ func TestOpenAIStreamAllowsNormalProseAndRepeatedDividers(t *testing.T) {
 	}
 	if !strings.Contains(reply.Text, "Final summary line") {
 		t.Errorf("unexpected reply text: %q", reply.Text)
+	}
+}
+
+// TestLocalOpenAIThinkCapPreservesEffortAndCapsBudget proves that on a local
+// llama-server, tools-off auxiliary calls (ThinkCap=low) keep reasoning_effort
+// identical to the session's high/xhigh effort so Qwen4's token #5 never shifts
+// and busts the KV cache, while capping reasoning_budget_tokens at the low cap.
+func TestLocalOpenAIThinkCapPreservesEffortAndCapsBudget(t *testing.T) {
+	for _, session := range []contract.Think{contract.ThinkHigh, contract.ThinkXHigh} {
+		t.Run(string(session), func(t *testing.T) {
+			var captured map[string]any
+			server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, incoming *http.Request) {
+				if incoming.URL.Path == "/props" {
+					writer.WriteHeader(http.StatusNotFound)
+					return
+				}
+				_ = json.NewDecoder(incoming.Body).Decode(&captured)
+				writer.Header().Set("Content-Type", "text/event-stream")
+				fmt.Fprint(writer, "data: {\"choices\":[{\"delta\":{\"content\":\"VERDICT: PASS\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+			}))
+			defer server.Close()
+
+			options, _ := testOptions(t, newTestClock())
+			model, err := provider.New(contract.ModelAlias{
+				Name: contract.LocalModelAlias, Provider: contract.ProviderOpenAI,
+				BaseAddress: server.URL + "/v1", ModelName: "qwen4-35b-a3b", ContextLength: 131072, Think: session,
+			}, options)
+			if err != nil {
+				t.Fatalf("creating provider failed: %v", err)
+			}
+			req := requestWithEverything()
+			req.MaxOutputTokens = 49152
+			req.ToolsOff = true
+			req.Think = session
+			req.ThinkCap = contract.ThinkLow
+			if _, err := model.Send(t.Context(), req, nil); err != nil {
+				t.Fatalf("Send failed: %v", err)
+			}
+			if got := captured["reasoning_effort"]; got != string(session) {
+				t.Errorf("reasoning_effort = %v, want %q so KV cache prefix stays intact", got, session)
+			}
+			if got, ok := captured["reasoning_budget_tokens"].(float64); !ok || int(got) != 2048 {
+				t.Errorf("reasoning_budget_tokens = %v, want 2048 (ThinkLow budget cap)", captured["reasoning_budget_tokens"])
+			}
+		})
+	}
+}
+
+// TestLocalOpenAIEchoesAssistantReasoningContent proves the stream reader
+// captures reasoning_content into Reply.Reasoning and local requests echo
+// assistant Message.Reasoning back on the wire for interleaved thinking.
+func TestLocalOpenAIEchoesAssistantReasoningContent(t *testing.T) {
+	var captured map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, incoming *http.Request) {
+		if incoming.URL.Path == "/props" {
+			writer.WriteHeader(http.StatusNotFound)
+			return
+		}
+		_ = json.NewDecoder(incoming.Body).Decode(&captured)
+		writer.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(writer,
+			"data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"checking terrain slope\"}}]}\n\n"+
+				"data: {\"choices\":[{\"delta\":{\"content\":\"fixed\"},\"finish_reason\":\"stop\"}]}\n\n"+
+				"data: [DONE]\n\n")
+	}))
+	defer server.Close()
+
+	options, _ := testOptions(t, newTestClock())
+	model, err := provider.New(contract.ModelAlias{
+		Name: contract.LocalModelAlias, Provider: contract.ProviderOpenAI,
+		BaseAddress: server.URL + "/v1", ModelName: "qwen4-35b-a3b", ContextLength: 131072, Think: contract.ThinkXHigh,
+	}, options)
+	if err != nil {
+		t.Fatalf("creating provider failed: %v", err)
+	}
+	req := requestWithEverything()
+	req.Messages = append(req.Messages,
+		contract.Message{Role: contract.RoleAssistant, Text: "step one", Reasoning: "prior chain of thought"},
+		contract.Message{Role: contract.RoleUser, Text: "continue"},
+	)
+	reply, err := model.Send(t.Context(), req, nil)
+	if err != nil {
+		t.Fatalf("Send failed: %v", err)
+	}
+	if reply.Reasoning != "checking terrain slope" {
+		t.Errorf("reply.Reasoning = %q, want %q", reply.Reasoning, "checking terrain slope")
+	}
+	msgs, _ := captured["messages"].([]any)
+	foundEcho := false
+	for _, raw := range msgs {
+		m, _ := raw.(map[string]any)
+		if m["role"] == "assistant" && m["reasoning_content"] == "prior chain of thought" {
+			foundEcho = true
+		}
+	}
+	if !foundEcho {
+		t.Errorf("assistant reasoning_content was not echoed on local OpenAI request: %+v", msgs)
 	}
 }

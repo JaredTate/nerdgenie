@@ -13,9 +13,15 @@ import (
 // the daemon its cache from that point on eighteen times in one day. Nothing
 // above the tail changes now when a picture comes or goes.
 
-// MaxPicturesShown is how many pictures ride in the prompt at once. A 1024 by
-// 768 screenshot came to about eight hundred tokens on the local daemon.
+// MaxPicturesShown is how many pictures ride in the prompt at once on working
+// turns. A 1024 by 768 screenshot came to about eight hundred tokens on the
+// local daemon.
 const MaxPicturesShown = 2
+
+// MaxToolsOffPicturesShown lets zero-history visual QA reviews inspect up to
+// three screenshots (e.g. exterior + cockpit + HUD) without two shots of one
+// view evicting another view.
+const MaxToolsOffPicturesShown = 3
 
 // ThePictureIsNoLongerShown tells the model how to see a picture that has left
 // the prompt.
@@ -34,6 +40,10 @@ const picturesHeading = "## Pictures"
 // daemons with sliding-window checkpoints do not get stuck re-evaluating past
 // an image chunk on every subsequent coding turn.
 func withoutPictures(messages []contract.Message) ([]contract.Message, []contract.ToolResult) {
+	return withoutPicturesUpTo(messages, MaxPicturesShown)
+}
+
+func withoutPicturesUpTo(messages []contract.Message, limit int) ([]contract.Message, []contract.ToolResult) {
 	stripped := make([]contract.Message, len(messages))
 	pictures := []contract.ToolResult{}
 	collecting := true
@@ -47,7 +57,7 @@ func withoutPictures(messages []contract.Message) ([]contract.Message, []contrac
 					continue
 				}
 				hadPicture = true
-				if collecting && len(pictures) < MaxPicturesShown {
+				if collecting && len(pictures) < limit {
 					pictures = append(pictures, contract.ToolResult{Label: message.ToolResults[back].Label, Picture: message.ToolResults[back].Picture})
 				}
 			}

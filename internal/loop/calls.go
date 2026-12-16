@@ -18,9 +18,9 @@ const ThreeOptions = "You can answer the user, ask one question, or try differen
 
 // runTheCalls runs the tools one reply asked for, in order, and stops part way
 // through when something ends the task.
-func (running *run) runTheCalls(ctx context.Context, found repair.Result) (Outcome, bool, error) {
+func (running *run) runTheCalls(ctx context.Context, found repair.Result, reasoning string) (Outcome, bool, error) {
 	running.consecutiveCheckRefusals = 0
-	running.remember(contract.Message{Role: contract.RoleAssistant, Text: found.Text, ToolCalls: found.Calls})
+	running.remember(contract.Message{Role: contract.RoleAssistant, Text: found.Text, Reasoning: reasoning, ToolCalls: found.Calls})
 	if err := running.startTheRecord(ctx); err != nil {
 		return Outcome{}, false, err
 	}

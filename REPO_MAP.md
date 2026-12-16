@@ -669,6 +669,7 @@ internal/loop/handoff_test.go
 internal/loop/hangs.go
 internal/loop/hangs_test.go
 internal/loop/hardcap_test.go
+internal/loop/hardening_test.go
 internal/loop/harness_test.go
 internal/loop/helpers_test.go
 internal/loop/integration_test.go
@@ -1078,6 +1079,7 @@ internal/repair/testdata/two-calls.txt
 internal/repair/testdata/unknown-name.txt
 internal/repair/thinking.go
 internal/repair/thinking_test.go
+internal/repair/xml_hardening_test.go
 internal/replay/astest.go
 internal/replay/astest_test.go
 internal/replay/bounds_test.go
@@ -1908,6 +1910,7 @@ worker/browser/test/gpu.test.ts
 worker/browser/test/harness.ts
 worker/browser/test/headless.test.ts
 worker/browser/test/hung-page.test.ts
+worker/browser/test/localhost-pacing.test.ts
 worker/browser/test/pacing.test.ts
 worker/browser/test/page-errors.test.ts
 worker/browser/test/page-events.test.ts

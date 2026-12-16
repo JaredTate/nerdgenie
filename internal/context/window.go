@@ -77,7 +77,11 @@ func (builder *Builder) messagesFor(input BuildInput, parts recordParts, known s
 		hint = append(hint, asUserMessage(memoryHintHeading, memoryHintText(input.MemoryHint)))
 	}
 	perTask := perTaskFront(input, parts)
-	conversation, pictures := withoutPictures(input.Messages)
+	pictureLimit := MaxPicturesShown
+	if input.Record.Header.ID == "" {
+		pictureLimit = MaxToolsOffPicturesShown
+	}
+	conversation, pictures := withoutPicturesUpTo(input.Messages, pictureLimit)
 	pictured, nextStep := theClosingMessages(pictures, input.Record)
 
 	fixed := above + totalTokens(perTask) + totalTokens(recordBody) + totalTokens(whatIsKnown) + totalTokens(recordResults) +

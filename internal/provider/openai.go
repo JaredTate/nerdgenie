@@ -165,12 +165,19 @@ func (model *openAIModel) buildBody(request contract.Request) (openAIBody, error
 		return openAIBody{}, err
 	}
 	level := thinkFor(request, model.alias)
-	if err := CheckThink(model.alias, level); err != nil {
+	effort := level
+	if model.takesTheThinkingHint {
+		// Keep reasoning_effort at the uncapped session/alias level on local
+		// llama-server so token #5 of Qwen4's prompt stays identical across
+		// working and tools-off calls; ThinkCap bounds ReasoningBudgetTokens.
+		effort = thinkUncapped(request, model.alias)
+	}
+	if err := CheckThink(model.alias, effort); err != nil {
 		return openAIBody{}, err
 	}
 	body := openAIBody{
 		Model:               model.alias.ModelName,
-		Messages:            openAIMessages(request),
+		Messages:            openAIMessages(request, model.takesTheThinkingHint),
 		Stream:              true,
 		StreamOptions:       openAIStreamOptions{IncludeUsage: true},
 		Tools:               openAITools(request),
@@ -179,12 +186,12 @@ func (model *openAIModel) buildBody(request contract.Request) (openAIBody, error
 	if request.ToolsOff && len(body.Tools) > 0 {
 		body.ToolChoice = "none"
 	}
-	if asksForThinking(level) {
-		body.ReasoningEffort = string(level)
+	if asksForThinking(effort) {
+		body.ReasoningEffort = string(effort)
 	}
 	if model.takesTheThinkingHint {
-		body.ChatTemplateKwargs = map[string]any{"enable_thinking": asksForThinking(level)}
-		if asksForThinking(level) {
+		body.ChatTemplateKwargs = map[string]any{"enable_thinking": asksForThinking(effort)}
+		if asksForThinking(effort) {
 			body.ReasoningBudgetTokens = localReasoningBudget(level, outputTokens)
 		}
 	}
@@ -192,24 +199,31 @@ func (model *openAIModel) buildBody(request contract.Request) (openAIBody, error
 }
 
 // localReasoningBudget picks a thinking-token cap for a local llama-server from
-// the configured think level, clamped to half of outputTokens so the model
-// always keeps room to write its tool calls or reply after thinking.
+// the effective think level, reserving at least 8192 output tokens on large
+// output caps (or half on smaller caps) so tool calls and file writes never get
+// truncated after thinking.
 func localReasoningBudget(level contract.Think, outputTokens int) int {
 	budget := 0
 	switch level {
 	case contract.ThinkLow:
-		budget = 1024
-	case contract.ThinkMedium:
 		budget = 2048
-	case contract.ThinkHigh:
+	case contract.ThinkMedium:
 		budget = 4096
+	case contract.ThinkHigh:
+		budget = 16384
 	case contract.ThinkXHigh:
-		budget = 8192
+		budget = 32768
 	default:
 		return 0
 	}
-	if outputTokens > 0 && budget > outputTokens/2 {
-		budget = max(outputTokens/2, 1)
+	if outputTokens > 0 {
+		maxBudget := outputTokens / 2
+		if outputTokens > 16384 {
+			maxBudget = outputTokens - 8192
+		}
+		if budget > maxBudget {
+			budget = max(maxBudget, 1)
+		}
 	}
 	return budget
 }
@@ -217,13 +231,13 @@ func localReasoningBudget(level contract.Think, outputTokens int) int {
 // openAIMessages puts the joined system prompt at the top and then walks the
 // conversation, because this API takes the system prompt as the first message
 // rather than as a field of its own.
-func openAIMessages(request contract.Request) []openAIMessage {
+func openAIMessages(request contract.Request, includeReasoning bool) []openAIMessage {
 	messages := []openAIMessage{}
 	if joined := joinSystemBlocks(request.SystemBlocks); joined != "" {
 		messages = append(messages, openAIMessage{Role: "system", Content: joined})
 	}
 	for _, message := range request.Messages {
-		messages = append(messages, openAIMessagesFor(message)...)
+		messages = append(messages, openAIMessagesForMessage(message, includeReasoning)...)
 	}
 	return messages
 }
@@ -244,6 +258,10 @@ func joinSystemBlocks(blocks []contract.SystemBlock) string {
 // API needs, because a result goes back as a message of its own rather than as a
 // block inside the user's turn.
 func openAIMessagesFor(message contract.Message) []openAIMessage {
+	return openAIMessagesForMessage(message, false)
+}
+
+func openAIMessagesForMessage(message contract.Message, includeReasoning bool) []openAIMessage {
 	written := []openAIMessage{}
 	for _, result := range message.ToolResults {
 		text := result.Text
@@ -269,6 +287,9 @@ func openAIMessagesFor(message contract.Message) []openAIMessage {
 		return written
 	}
 	turn := openAIMessage{Role: string(message.Role), Content: message.Text}
+	if includeReasoning && message.Role == contract.RoleAssistant && message.Reasoning != "" {
+		turn.ReasoningContent = message.Reasoning
+	}
 	for _, call := range message.ToolCalls {
 		arguments := string(call.Input)
 		if strings.TrimSpace(arguments) == "" {

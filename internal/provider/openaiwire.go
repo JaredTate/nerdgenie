@@ -45,6 +45,9 @@ type openAIMessage struct {
 	// only tool calls, or the list of parts of a message that carries a
 	// picture beside its words.
 	Content any `json:"content"`
+	// ReasoningContent echoes prior hidden thinking back to local llama-server
+	// instances that support interleaved thinking across turns.
+	ReasoningContent string `json:"reasoning_content,omitempty"`
 	// ToolCalls are the tools an assistant message asked for.
 	ToolCalls []openAIToolCall `json:"tool_calls,omitempty"`
 	// ToolCallID says which call a tool message answers.

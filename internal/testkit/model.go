@@ -116,6 +116,7 @@ func (model *FakeModel) Send(ctx context.Context, request contract.Request, onDe
 	}
 	return contract.Reply{
 		Text:      step.Text,
+		Reasoning: step.Thinking,
 		ToolCalls: step.ToolCalls,
 		Finish:    finishOf(step),
 		Usage:     step.Usage,

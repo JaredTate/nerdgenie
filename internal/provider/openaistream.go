@@ -91,6 +91,7 @@ type openAIReply struct {
 	onDelta         func(delta string)
 	unseen          func(characters int)
 	text            bytes.Buffer
+	reasoning       bytes.Buffer
 	nextRepeatCheck int
 	calls           map[int]*toolCallBuild
 	order           []int
@@ -168,6 +169,12 @@ func (building *openAIReply) take(chunk openAIChunk) (bool, error) {
 					retryable: true,
 				}
 			}
+		}
+		if choice.Delta.ReasoningContent != "" {
+			building.reasoning.WriteString(choice.Delta.ReasoningContent)
+		}
+		if choice.Delta.Reasoning != "" {
+			building.reasoning.WriteString(choice.Delta.Reasoning)
 		}
 		building.unseen(len(choice.Delta.ReasoningContent) + len(choice.Delta.Reasoning))
 		if err := building.addCalls(choice.Delta.ToolCalls); err != nil {
@@ -265,6 +272,7 @@ func (building *openAIReply) finished(options Options) contract.Reply {
 	}
 	return contract.Reply{
 		Text:      building.text.String(),
+		Reasoning: building.reasoning.String(),
 		ToolCalls: calls,
 		Finish:    openAIFinish(building.finish, len(calls) > 0, building.modelName, options),
 		Usage:     building.usage,

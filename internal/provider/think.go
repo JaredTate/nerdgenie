@@ -12,11 +12,18 @@ import (
 // none, the level written on the model alias in config.toml stands. When
 // ThinkCap is set, a thinking level above the cap is lowered to the cap, while
 // off and empty are never raised.
-func thinkFor(request contract.Request, alias contract.ModelAlias) contract.Think {
-	level := alias.Think
+// thinkUncapped resolves the session or alias think level without applying
+// ThinkCap. Local llama-server models use this for reasoning_effort so token #5
+// of Qwen4's prompt stays identical across working and tools-off calls.
+func thinkUncapped(request contract.Request, alias contract.ModelAlias) contract.Think {
 	if request.Think != contract.ThinkDefault {
-		level = request.Think
+		return request.Think
 	}
+	return alias.Think
+}
+
+func thinkFor(request contract.Request, alias contract.ModelAlias) contract.Think {
+	level := thinkUncapped(request, alias)
 	if request.ThinkCap != contract.ThinkDefault && asksForThinking(level) && thinkRank(level) > thinkRank(request.ThinkCap) {
 		return request.ThinkCap
 	}

@@ -62,11 +62,11 @@ func (theLoop *Loop) timeToWrapUp(ctx context.Context) (context.Context, context
 // the person's words after the reply they answer. Only a reply with tool calls
 // used to be written down, and the one more round was handed a correction with
 // nothing before it but tool results.
-func (running *run) endOfTurn(ctx context.Context, text string, why contract.FinishReason) (Outcome, bool, error) {
+func (running *run) endOfTurn(ctx context.Context, text string, reasoning string, why contract.FinishReason) (Outcome, bool, error) {
 	if err := running.writeSituation(ctx); err != nil {
 		return Outcome{}, false, err
 	}
-	running.remember(contract.Message{Role: contract.RoleAssistant, Text: text})
+	running.remember(contract.Message{Role: contract.RoleAssistant, Text: text, Reasoning: reasoning})
 	ended, more, corrections, err := running.readTheMessages(ctx, running.theLoop.takeDelivered())
 	if err != nil || !more {
 		return ended, false, err

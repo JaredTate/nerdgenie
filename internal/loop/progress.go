@@ -207,7 +207,7 @@ func (running *run) noteAllMarked() {
 		return
 	}
 	running.roundsAllMarked++
-	if running.roundsAllMarked == RoundsAfterAllMarked {
+	if running.roundsAllMarked >= RoundsAfterAllMarked && (running.roundsAllMarked-RoundsAfterAllMarked)%5 == 0 {
 		running.remember(contract.Message{Role: contract.RoleUser, Text: TheAllMarkedLine})
 	}
 }

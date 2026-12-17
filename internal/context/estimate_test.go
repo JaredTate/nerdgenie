@@ -108,3 +108,16 @@ func TestAPictureCostsItsTokens(t *testing.T) {
 		t.Errorf("a picture added %d tokens to the estimate, want %d", withPicture-plain, TokensPerPicture)
 	}
 }
+
+// TestReasoningCostsItsTokens proves echoed thinking text is counted in the
+// message estimate so long reasoning turns trigger eviction before overflowing
+// the model's context window.
+func TestReasoningCostsItsTokens(t *testing.T) {
+	reasoning := strings.Repeat("thinking step ", 200)
+	plain := estimateMessage(contract.Message{Role: contract.RoleAssistant, Text: "done"})
+	withReasoning := estimateMessage(contract.Message{Role: contract.RoleAssistant, Text: "done", Reasoning: reasoning})
+	want := TokensPerMessage + EstimateTokens(reasoning)
+	if got := withReasoning - plain; got != want {
+		t.Errorf("reasoning added %d tokens to the estimate, want %d", got, want)
+	}
+}

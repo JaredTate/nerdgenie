@@ -290,3 +290,32 @@ func firstAssistantText(request contract.Request) string {
 	}
 	return ""
 }
+
+// TestLongReasoningEvictsOldTurnsBeforeOverflow proves echoed reasoning counts
+// against the window budget so high-thinking turns evict older history instead
+// of sending an oversized prompt the model refuses.
+func TestLongReasoningEvictsOldTurnsBeforeOverflow(t *testing.T) {
+	builder := newTestBuilder(t, Options{MaxOutputTokens: 1000})
+	input := sampleInput()
+	input.ContextLength = 6000
+	messages := roundsOfConversation(10, 60)
+	for i := range messages {
+		if messages[i].Role == contract.RoleAssistant {
+			messages[i].Reasoning = strings.Repeat("plan ", 300)
+		}
+	}
+	input.Messages = messages
+
+	request, err := builder.Build(t.Context(), input)
+	if err != nil {
+		t.Fatalf("cannot build the working context: %v", err)
+	}
+	kept := resultsIn(request)
+	if kept == 0 || kept >= 10 {
+		t.Fatalf("kept %d of 10 high-reasoning rounds in a 6k window, want some evicted", kept)
+	}
+	if EstimateRequestTokens(request)+1000 > input.ContextLength {
+		t.Errorf("the built prompt is %d tokens plus 1000 output cap, over the %d window",
+			EstimateRequestTokens(request), input.ContextLength)
+	}
+}

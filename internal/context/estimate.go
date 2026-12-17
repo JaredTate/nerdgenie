@@ -68,11 +68,14 @@ func EstimateRequestTokens(request contract.Request) int {
 	return counted
 }
 
-// estimateMessage counts one message: what was said, the tool calls with the
-// arguments the model wrote, the results that came back, and the envelope around
-// all of it.
+// estimateMessage counts one message: what was said, any echoed reasoning, the
+// tool calls with the arguments the model wrote, the results that came back,
+// and the envelope around all of it.
 func estimateMessage(message contract.Message) int {
 	counted := TokensPerMessage + EstimateTokens(message.Text)
+	if message.Reasoning != "" {
+		counted += TokensPerMessage + EstimateTokens(message.Reasoning)
+	}
 	for _, call := range message.ToolCalls {
 		counted += TokensPerToolPart + EstimateTokens(call.Name) + EstimateTokens(string(call.Input))
 	}

@@ -136,6 +136,9 @@ func (hit searchHit) asFact() contract.Fact {
 	case noteEntry:
 		fact.ID = noteIDPrefix + hit.reference
 		fact.Text = cutToRunes(oneLine(hit.body), maxSnippetRunes)
+	case episodeEntry:
+		fact.ID = episodeIDPrefix + hit.reference
+		fact.Text = cutToRunes(oneLine(hit.body), maxSnippetRunes)
 	default:
 		fact.ID = messageIDPrefix + hit.reference
 		fact.Text = cutToRunes(oneLine(hit.body), maxSnippetRunes)
@@ -155,8 +158,8 @@ func markIfSuperseded(text string, supersededBy string) string {
 }
 
 // Get returns one thing the index holds by its id: a fact by its own id, a note
-// by "note:" and its path inside the home folder, or a past message by "msg:"
-// and its number in the event log.
+// by "note:" and its path inside the home folder, a past message by "msg:" and
+// its number in the event log, or an episode by "ep:" and its task or job id.
 func (memory *Memory) Get(ctx context.Context, id string) (contract.Fact, error) {
 	if reference, isNote := strings.CutPrefix(id, noteIDPrefix); isNote {
 		return memory.getNote(ctx, id, reference)
@@ -164,12 +167,32 @@ func (memory *Memory) Get(ctx context.Context, id string) (contract.Fact, error)
 	if reference, isMessage := strings.CutPrefix(id, messageIDPrefix); isMessage {
 		return memory.getMessage(ctx, id, reference)
 	}
+	if _, isEpisode := strings.CutPrefix(id, episodeIDPrefix); isEpisode {
+		return memory.getEpisodeAsFact(ctx, id)
+	}
 	fact, supersededBy, err := factRow(ctx, memory.database, id)
 	if err != nil {
+		if episodeFact, epErr := memory.getEpisodeAsFact(ctx, id); epErr == nil {
+			return episodeFact, nil
+		}
 		return contract.Fact{}, err
 	}
 	fact.Text = markIfSuperseded(fact.Text, supersededBy)
 	return fact, nil
+}
+
+// getEpisodeAsFact reads one episode receipt and returns it as a contract.Fact.
+func (memory *Memory) getEpisodeAsFact(ctx context.Context, id string) (contract.Fact, error) {
+	episode, err := memory.GetEpisode(ctx, id)
+	if err != nil {
+		return contract.Fact{}, err
+	}
+	return contract.Fact{
+		ID:       episodeIDPrefix + episode.ID,
+		Text:     formatEpisodeDetail(episode),
+		Source:   episodeSource(episode),
+		Recorded: episode.EndedAt,
+	}, nil
 }
 
 // getNote reads one note out of the memory folder in full, up to the size a

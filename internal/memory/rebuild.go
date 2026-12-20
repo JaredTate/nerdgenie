@@ -217,17 +217,36 @@ func (memory *Memory) forgetMissingNotes(ctx context.Context, budget *runBudget)
 	return nil
 }
 
+// CatchUp finishes indexing any backlog of older messages and replies that
+// exceeded the startup rebuild budget, stopping cleanly if ctx is cancelled.
+func (memory *Memory) CatchUp(ctx context.Context) error {
+	for pass := 0; pass < maxIndexPagesPerRun; pass++ {
+		if ctx.Err() != nil || memory.catchupDone.Load() {
+			return ctx.Err()
+		}
+		memory.writing.Lock()
+		if memory.closed {
+			memory.writing.Unlock()
+			return nil
+		}
+		err := memory.indexTheMessages(ctx, newRunBudget())
+		memory.writing.Unlock()
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // indexTheMessages reads the event log from where the last run stopped and puts
-// every message into the index, inside this run's budget. It reads spans of
-// numbers rather than replaying the whole log, because a replay hands out every
-// event ever written and this run only wants the ones written since the run
-// before it.
+// every message and final reply into the index, inside this run's budget.
 func (memory *Memory) indexTheMessages(ctx context.Context, budget *runBudget) error {
 	from, err := nextNumber(ctx, memory.database, indexedThroughCounter)
 	if err != nil {
 		return err
 	}
 	reached := int64(from - 1)
+	caughtUp := true
 	for page := 1; page <= maxIndexPagesPerRun; page++ {
 		events, readErr := memory.eventLog.ByRange(ctx, contract.EventRange{From: reached + 1, To: math.MaxInt64})
 		if readErr != nil && !readWasCutShort(events, readErr) {
@@ -241,44 +260,90 @@ func (memory *Memory) indexTheMessages(ctx context.Context, budget *runBudget) e
 		if err != nil {
 			return err
 		}
-		if outOfBudget || readErr == nil {
+		if outOfBudget {
+			caughtUp = false
 			break
 		}
+		if readErr == nil {
+			break
+		}
+		if page == maxIndexPagesPerRun {
+			caughtUp = false
+		}
 	}
-	return setNumber(ctx, memory.database, indexedThroughCounter, int(reached)+1)
+	if err := setNumber(ctx, memory.database, indexedThroughCounter, int(reached)+1); err != nil {
+		return err
+	}
+	if caughtUp {
+		memory.catchupDone.Store(true)
+	}
+	return nil
 }
 
-// indexOnePageOfMessages puts the messages of one page of the log into the
-// index and says how far it got and whether the run's budget ran out part way
-// through, so that the next run carries on from there.
+// indexOnePageOfMessages puts the messages and final replies of one page of the
+// log into the index inside a single transaction and reports how far it got.
 func (memory *Memory) indexOnePageOfMessages(ctx context.Context, events []contract.Event, budget *runBudget) (reached int64, outOfBudget bool, err error) {
 	reached = events[0].Sequence - 1
+	transaction, err := memory.database.BeginTx(ctx, nil)
+	if err != nil {
+		return reached, false, fmt.Errorf("cannot start indexing a page of messages: %w", err)
+	}
+	defer func() { _ = transaction.Rollback() }()
+
 	for _, event := range events {
-		if event.Kind == contract.EventMessage {
+		if indexableMessageEvent(event) {
 			if !budget.spend() {
-				return reached, true, nil
+				outOfBudget = true
+				break
 			}
-			if err := memory.indexMessage(ctx, event); err != nil {
+			if err := memory.indexMessage(ctx, transaction, event); err != nil {
 				return reached, false, err
 			}
 		}
 		reached = event.Sequence
 	}
-	return reached, false, nil
+	if err := transaction.Commit(); err != nil {
+		return events[0].Sequence - 1, false, fmt.Errorf("cannot finish indexing a page of messages: %w", err)
+	}
+	return reached, outOfBudget, nil
 }
 
-// IndexEvent puts one new event into the index, which is what the loop calls
-// when it writes a message into the event log. Anything that is not a message
-// is nothing memory searches, and is quietly passed over.
+// indexableMessageEvent says whether an event carries user or final reply text
+// worth full-text indexing. Delivery-ledger pending/delivered states are skipped
+// so each reply is indexed once.
+func indexableMessageEvent(event contract.Event) bool {
+	if event.Kind == contract.EventMessage {
+		return true
+	}
+	if event.Kind != contract.EventReply {
+		return false
+	}
+	var body struct {
+		State string `json:"state"`
+	}
+	if err := json.Unmarshal(event.Body, &body); err != nil {
+		return false
+	}
+	return body.State == ""
+}
+
+// IndexEvent puts one new message or final reply into the index as soon as it
+// is appended to the event log. It only advances the backlog counter once
+// startup catch-up has finished so live events never skip older unindexed rows.
 func (memory *Memory) IndexEvent(ctx context.Context, event contract.Event) error {
-	if event.Kind != contract.EventMessage {
+	if !indexableMessageEvent(event) {
 		return nil
 	}
 	memory.writing.Lock()
 	defer memory.writing.Unlock()
-
-	if err := memory.indexMessage(ctx, event); err != nil {
+	if memory.closed {
+		return errors.New("cannot index an event because memory is closed")
+	}
+	if err := memory.indexMessage(ctx, memory.database, event); err != nil {
 		return err
+	}
+	if !memory.catchupDone.Load() {
+		return nil
 	}
 	from, err := nextNumber(ctx, memory.database, indexedThroughCounter)
 	if err != nil {
@@ -290,11 +355,9 @@ func (memory *Memory) IndexEvent(ctx context.Context, event contract.Event) erro
 	return setNumber(ctx, memory.database, indexedThroughCounter, int(event.Sequence)+1)
 }
 
-// indexMessage puts what one message said into the index, under an id built
-// from its number in the event log. An event whose body this package cannot
-// read is passed over rather than failing the whole run, because the log holds
-// events written by every other package too.
-func (memory *Memory) indexMessage(ctx context.Context, event contract.Event) error {
+// indexMessage puts what one message or reply said into the index, under an id
+// built from its number in the event log.
+func (memory *Memory) indexMessage(ctx context.Context, target runner, event contract.Event) error {
 	body := messageBody{}
 	if err := json.Unmarshal(event.Body, &body); err != nil {
 		return nil
@@ -304,10 +367,15 @@ func (memory *Memory) indexMessage(ctx context.Context, event contract.Event) er
 		return nil
 	}
 	source := "a past message"
-	if event.TaskID != "" {
+	if event.Kind == contract.EventReply {
+		source = "a past reply"
+		if event.TaskID != "" {
+			source = "a reply in task " + event.TaskID
+		}
+	} else if event.TaskID != "" {
 		source = "a message in task " + event.TaskID
 	}
-	return indexOneBody(ctx, memory.database, indexEntry{
+	return indexOneBody(ctx, target, indexEntry{
 		kind:      messageEntry,
 		reference: strconv.FormatInt(event.Sequence, 10),
 		source:    source,

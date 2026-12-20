@@ -106,3 +106,12 @@ type Store interface {
 	// rebuilds its state after a crash. It stops at the first error.
 	Replay(ctx context.Context, hand func(event Event) error) error
 }
+
+// BoundedStore is the optional newest-first read shape backed by SQLite
+// indexes, so mature logs past ten thousand events never fail a bounded read.
+type BoundedStore interface {
+	// LatestByKind returns up to limit of the newest events of kind in order.
+	LatestByKind(ctx context.Context, kind EventKind, limit int) ([]Event, error)
+	// LatestByTaskKind returns up to limit of the newest events of one task and kind in order.
+	LatestByTaskKind(ctx context.Context, taskID string, kind EventKind, limit int) ([]Event, error)
+}

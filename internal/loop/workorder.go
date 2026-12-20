@@ -30,7 +30,7 @@ func (theLoop *Loop) liftTheWorkOrder(ctx context.Context, task Task) (Outcome, 
 	}
 	report := liftedLine(jobID, taskIDs)
 	theLoop.noteRecordLine(RecordLineOf(jobID, nil, "made job", task.Message.Text))
-	if err := theLoop.tell(ctx, task.Channel, report); err != nil {
+	if err := theLoop.tell(ctx, contract.RecordLogKey(contract.RecordJob, jobID), task.Channel, report); err != nil {
 		return Outcome{}, true, err
 	}
 	return Outcome{Status: contract.StatusDone, Report: report}, true, nil

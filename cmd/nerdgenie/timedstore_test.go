@@ -82,3 +82,30 @@ func TestTheTimedStorePassesTheReadsStraightThrough(t *testing.T) {
 		t.Errorf("Replay handed over %d events, want the two that were written", seen)
 	}
 }
+
+func TestTheTimedStoreForwardsBoundedReadsAndNotifiesOnAppend(t *testing.T) {
+	under := testkit.NewFakeStore()
+	timed := timedEvents(under, testkit.NewFakeClock(theStampingTime))
+	ctx := context.Background()
+
+	hooked := []int64{}
+	timed.SetOnAppend(func(_ context.Context, event contract.Event) {
+		hooked = append(hooked, event.Sequence)
+	})
+	for step := 0; step < 4; step++ {
+		if _, err := timed.Append(ctx, contract.Event{TaskID: "9", Kind: contract.EventMessage, Body: []byte(`{"text":"hi"}`)}); err != nil {
+			t.Fatalf("Append failed: %v", err)
+		}
+	}
+	if len(hooked) != 4 || hooked[3] != 4 {
+		t.Fatalf("onAppend hook saw sequences %v, want [1 2 3 4]", hooked)
+	}
+	latest, err := timed.LatestByKind(ctx, contract.EventMessage, 2)
+	if err != nil || len(latest) != 2 || latest[0].Sequence != 3 || latest[1].Sequence != 4 {
+		t.Fatalf("LatestByKind returned %+v (err=%v), want sequences [3 4]", latest, err)
+	}
+	byTaskKind, err := timed.LatestByTaskKind(ctx, "9", contract.EventMessage, 2)
+	if err != nil || len(byTaskKind) != 2 || byTaskKind[0].Sequence != 3 {
+		t.Fatalf("LatestByTaskKind returned %+v (err=%v), want sequences [3 4]", byTaskKind, err)
+	}
+}

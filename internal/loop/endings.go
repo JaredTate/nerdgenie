@@ -299,6 +299,7 @@ func (running *run) finish(ctx context.Context, text string) (Outcome, error) {
 		report = "The task is done. Every line of the done list points at the result that proves it."
 	}
 	report = running.withTheLesson(report)
+	running.recordEpisodeReceipt(ctx, contract.StatusDone, report)
 	if err := running.sendUnlessAJob(ctx, report); err != nil {
 		return Outcome{}, err
 	}
@@ -390,6 +391,7 @@ func (running *run) stopAndSay(ctx context.Context, line string, standing string
 		report += "\n" + running.howToCarryOn(ctx)
 	}
 	report = running.withTheLesson(report)
+	running.recordEpisodeReceipt(ctx, contract.StatusStopped, report)
 	if err := running.sendUnlessAJob(ctx, report); err != nil {
 		return Outcome{}, err
 	}
@@ -415,6 +417,7 @@ func (running *run) failHere(ctx context.Context, reason error) (Outcome, error)
 	defer done()
 	report := running.withTheLesson(
 		fmt.Sprintf("I could not finish this task: %s\nWhere it stands: %s", reason, running.whereItStands()))
+	running.recordEpisodeReceipt(ctx, contract.StatusFailed, report)
 	if err := running.sendUnlessAJob(ctx, report); err != nil {
 		return Outcome{}, err
 	}

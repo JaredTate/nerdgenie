@@ -15,6 +15,7 @@ func (running *run) answerWithNoRecord(ctx context.Context, text string) (Outcom
 	}
 	ctx, done := running.timeToWrapUp(ctx)
 	defer done()
+	running.recordEpisodeReceipt(ctx, contract.StatusDone, text)
 	if err := running.send(ctx, text); err != nil {
 		return Outcome{}, err
 	}

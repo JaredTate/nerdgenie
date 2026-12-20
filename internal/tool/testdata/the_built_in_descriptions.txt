@@ -4,7 +4,7 @@ edit               32 words  Replaces one span of text in a file with another, i
 search             39 words  Finds files by name or lines by pattern under a folder, bounded; use it in place of grep and find. Give a regular expression or a name pattern such as *.md. Use read for a file you can name.
 shell              39 words  Runs a command, handing back an id after ten seconds to poll, tail or kill; serve starts a server, check asks whether a port answers. Escalate for administrator powers. Reading, listing or searching files is for read and search.
 web                25 words  Searches the web, or fetches one public page as text. Anything behind a login, a click, or a form belongs to the browser tools instead.
-memory             31 words  Searches what the agent knows, brings one fact back by its name, or writes a new fact down with its source. Use read for a file and search for a folder.
+memory             36 words  Searches or browses facts, past tasks, and messages (with optional when filter), gets one item by name, or saves a fact to memory or user preferences. Use read for a file and search for a folder.
 task               37 words  Writes the task record: the why, the done list, the stop list, the plan, a decision with its reason, a failure with its cause, a result pinned to its done line, or a plan step marked done.
 skill              29 words  Shows a saved procedure, runs one on the words you give it, or writes a new one down as a folder of files. Use shell for a one-off command.
 job                39 words  Creates a named job for work too big for one sitting, naming its first task, with or without a schedule, adds a task to one, or lists them. Use it only when the work needs more than one sitting.

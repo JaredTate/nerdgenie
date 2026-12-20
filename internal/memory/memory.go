@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/JaredTate/nerdgenie/internal/contract"
 
@@ -34,18 +35,23 @@ const databaseOptions = "?_pragma=busy_timeout(5000)" +
 // persona folder, the notes in the memory folder, and the index over all of it
 // and every past message. It is what internal/contract calls a Memory.
 type Memory struct {
-	home     contract.Home
-	eventLog contract.Store
-	clock    contract.Clock
-	caps     contract.MemoryCaps
-	database *sql.DB
-	writing  sync.Mutex
-	closed   bool
+	home        contract.Home
+	eventLog    contract.Store
+	clock       contract.Clock
+	caps        contract.MemoryCaps
+	database    *sql.DB
+	writing     sync.Mutex
+	catchupDone atomic.Bool
+	closed      bool
 }
 
 // A memory is the one real memory, so the compiler is asked to say at once if
 // it ever stops matching the contract every other package writes against.
-var _ contract.Memory = (*Memory)(nil)
+var (
+	_ contract.Memory       = (*Memory)(nil)
+	_ contract.EpisodeStore = (*Memory)(nil)
+	_ contract.RichSearch   = (*Memory)(nil)
+)
 
 // Open opens the memory in a home folder: it makes the persona and memory
 // folders when they are not there, creates its own tables in the one SQLite

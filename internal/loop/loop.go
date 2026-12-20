@@ -85,6 +85,10 @@ type Options struct {
 	// WorkingDirectory is the folder the agent works in, which the orientation
 	// a fresh window opens with lists. Empty leaves the folder out of it.
 	WorkingDirectory string
+	// OnTaskEnd, when set, runs as a task wraps up after finishing (done,
+	// stopped, failed, or errored — not while waiting on the user). It lets
+	// the host park idle resources such as an open browser tab between tasks.
+	OnTaskEnd func(ctx context.Context, outcome Outcome)
 }
 
 // Budget is how much one task may spend. A zero budget means the caps.
@@ -357,6 +361,9 @@ func (theLoop *Loop) runOne(ctx context.Context, task Task) (Outcome, string, er
 	defer done()
 	if saving := running.saveTheRound(wrappingUp); saving != nil && err == nil {
 		return outcome, running.number, saving
+	}
+	if theLoop.options.OnTaskEnd != nil && outcome.Status != contract.StatusWaiting {
+		theLoop.options.OnTaskEnd(wrappingUp, outcome)
 	}
 	if err == nil {
 		theLoop.noteRecordLine(RecordLineOf(running.number, task.FromJob, string(outcome.Status), task.Message.Text))

@@ -103,11 +103,11 @@ func TestRecentWorkNamesTheFinishedTasksNewestFirstAndNotTheRunningOne(t *testin
 }
 
 // TestRecentWorkShowsAtMostThreeFinishedTasks proves the cap: a long history of
-// finished work cannot push the record down the prompt, so only the three most
-// recent are named.
+// finished work cannot push the record down the prompt, so only the newest
+// MaxRecentTasks are named.
 func TestRecentWorkShowsAtMostThreeFinishedTasks(t *testing.T) {
 	built := newHarness(t, []testkit.Step{answerStep("Ready.")})
-	for number := 1; number <= 5; number++ {
+	for number := 1; number <= 7; number++ {
 		seedTask(t, built.store, number, contract.StatusDone,
 			"Finished task "+strconv.Itoa(number)+".", "done "+strconv.Itoa(number))
 	}
@@ -115,14 +115,14 @@ func TestRecentWorkShowsAtMostThreeFinishedTasks(t *testing.T) {
 	built.ask(t, "status")
 
 	whole := firstRequestText(t, built)
-	for _, want := range []string{"task 5:", "task 4:", "task 3:"} {
+	for _, want := range []string{"task 7:", "task 6:", "task 5:", "task 4:", "task 3:"} {
 		if !strings.Contains(whole, want) {
-			t.Errorf("the three most recent finished tasks were not all named, missing %q:\n%s", want, whole)
+			t.Errorf("the five most recent finished tasks were not all named, missing %q:\n%s", want, whole)
 		}
 	}
 	for _, gone := range []string{"task 2:", "task 1:"} {
 		if strings.Contains(whole, gone) {
-			t.Errorf("a task past the three most recent was named: %q:\n%s", gone, whole)
+			t.Errorf("a task past the five most recent was named: %q:\n%s", gone, whole)
 		}
 	}
 }

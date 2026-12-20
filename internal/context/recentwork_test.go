@@ -82,8 +82,8 @@ func TestRecentWorkIsOneLinePerTask(t *testing.T) {
 	}
 }
 
-// TestRecentWorkShowsAtMostThreeTasks proves the cap, so a long history cannot
-// push the record down the prompt for a list nobody reads to the end.
+// TestRecentWorkShowsAtMostMaxRecentTasks proves the cap, so a long history
+// cannot push the record down the prompt for a list nobody reads to the end.
 func TestRecentWorkShowsAtMostThreeTasks(t *testing.T) {
 	many := []RecentTask{
 		{Number: 9, Ask: "nine", Standing: "done"},
@@ -91,18 +91,20 @@ func TestRecentWorkShowsAtMostThreeTasks(t *testing.T) {
 		{Number: 7, Ask: "seven", Standing: "done"},
 		{Number: 6, Ask: "six", Standing: "done"},
 		{Number: 5, Ask: "five", Standing: "done"},
+		{Number: 4, Ask: "four", Standing: "done"},
+		{Number: 3, Ask: "three", Standing: "done"},
 	}
 	text := recentWorkText(many)
 	if lines := strings.Split(text, "\n"); len(lines) != MaxRecentTasks {
-		t.Fatalf("five tasks wrote %d lines, want the cap of %d:\n%s", len(lines), MaxRecentTasks, text)
+		t.Fatalf("seven tasks wrote %d lines, want the cap of %d:\n%s", len(lines), MaxRecentTasks, text)
 	}
-	for _, dropped := range []string{"task 6:", "task 5:"} {
+	for _, dropped := range []string{"task 4:", "task 3:"} {
 		if strings.Contains(text, dropped) {
-			t.Errorf("a task past the three most recent was kept: %q\n%s", dropped, text)
+			t.Errorf("a task past the five most recent was kept: %q\n%s", dropped, text)
 		}
 	}
-	if !strings.Contains(text, "task 9:") || !strings.Contains(text, "task 7:") {
-		t.Errorf("the three most recent tasks were not the ones kept:\n%s", text)
+	if !strings.Contains(text, "task 9:") || !strings.Contains(text, "task 5:") {
+		t.Errorf("the five most recent tasks were not the ones kept:\n%s", text)
 	}
 }
 

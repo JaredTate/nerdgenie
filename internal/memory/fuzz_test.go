@@ -3,6 +3,9 @@ package memory
 import (
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/JaredTate/nerdgenie/internal/contract"
 )
 
 func FuzzParseFactLine(f *testing.F) {
@@ -128,6 +131,46 @@ func FuzzOneLine(f *testing.F) {
 		field := withoutSeparators(text)
 		if strings.ContainsAny(field, "|][\n\r\t") {
 			t.Fatalf("the field %q still holds one of the line's own marks", field)
+		}
+	})
+}
+
+func FuzzDetectTemporalHintWindow(f *testing.F) {
+	f.Add("what did we work on yesterday?")
+	f.Add("what did we build earlier today")
+	f.Add("show me last week projects")
+	f.Add("what happened last month")
+	f.Add("")
+	f.Add("\x00\xff")
+
+	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	f.Fuzz(func(t *testing.T, query string) {
+		since, until, ok := detectTemporalHintWindow(query, now)
+		if !ok {
+			return
+		}
+		if since.After(until) {
+			t.Fatalf("detectTemporalHintWindow(%q) inverted [%s, %s]", query, since, until)
+		}
+	})
+}
+
+func FuzzEpisodeSearchBody(f *testing.F) {
+	f.Add("Build Flight Simulator", "Cessna 172", "/home/jared/Desktop/Flight Simulator", "http://localhost:8092")
+	f.Add("", "", "", "")
+	f.Add("line1\nline2", "a\tb", "/tmp/\x00/x", "localhost:80")
+
+	f.Fuzz(func(t *testing.T, ask, summary, folder, port string) {
+		episode := normalizeEpisode(contract.Episode{
+			ID:            "1",
+			Ask:           ask,
+			Summary:       summary,
+			ProjectFolder: folder,
+			Ports:         []string{port},
+		}, time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC))
+		body := episodeSearchBody(episode)
+		if len(body) > 50000 {
+			t.Fatalf("unbounded episodeSearchBody: %d bytes", len(body))
 		}
 	})
 }

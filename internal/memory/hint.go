@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/JaredTate/nerdgenie/internal/contract"
 )
@@ -63,34 +64,87 @@ const hintStatement = searchColumns + searchTables +
 	  ORDER BY bm25(memory_search), indexed.recorded DESC LIMIT ?`
 
 // Hint returns at most three short lines for the end of the prompt, chosen by
-// searching for the words of the step the agent is on, and nothing at all when
-// the step offers no words worth searching for or when nothing holds enough of
-// them. A fact the user withdrew never appears in a hint.
+// searching for the words of the step the agent is on, or by listing recent
+// episodes and facts when the user asks about a time window such as "yesterday"
+// or "last week". A fact the user withdrew never appears in a hint.
 func (memory *Memory) Hint(ctx context.Context, query string) ([]string, error) {
 	words := distinctWords(query, wordWorthHinting)
-	if len(words) == 0 {
+	if len(words) > 0 {
+		hits, err := memory.searchHits(ctx, hintStatement, []any{expressionOf(words), maxHintCandidates}, query)
+		if err != nil {
+			return nil, err
+		}
+		if lines := hintLines(hits, words, memory.clock.Now()); len(lines) > 0 {
+			return lines, nil
+		}
+	}
+	since, until, isTemporal := detectTemporalHintWindow(query, memory.clock.Now())
+	if !isTemporal {
 		return nil, nil
 	}
-	hits, err := memory.searchHits(ctx, hintStatement, []any{expressionOf(words), maxHintCandidates}, query)
+	return memory.temporalHintLines(ctx, since, until)
+}
+
+// temporalHintStatement lists the newest non-superseded episodes and facts
+// inside a time window when the user asks a time-based recall question.
+const temporalHintStatement = searchColumns + searchTables +
+	` WHERE indexed.kind IN ('episode', 'fact')
+	    AND COALESCE(facts.superseded_by, '') = ''
+	    AND indexed.recorded >= ? AND indexed.recorded <= ?
+	  ORDER BY CASE indexed.kind WHEN 'episode' THEN 0 ELSE 1 END, indexed.recorded DESC LIMIT ?`
+
+// temporalHintLines returns up to MemoryHintLines lines from the requested time
+// window, tagged with their dates so stale lines are obvious.
+func (memory *Memory) temporalHintLines(ctx context.Context, since time.Time, until time.Time) ([]string, error) {
+	hits, err := memory.searchHits(ctx, temporalHintStatement,
+		[]any{asStoredTime(since), asStoredTime(until), contract.MemoryHintLines}, "temporal hint")
 	if err != nil {
 		return nil, err
 	}
-	return hintLines(hits, words), nil
+	now := memory.clock.Now()
+	lines := make([]string, 0, len(hits))
+	for _, hit := range hits {
+		lines = append(lines, formatHintLine(hit, now))
+	}
+	return lines, nil
 }
 
-// hintLines keeps the results that hold enough of the step's own words, puts the
-// ones holding the most first, and cuts each to a single short line.
-func hintLines(hits []searchHit, words []string) []string {
+// detectTemporalHintWindow checks whether the user's message asks about work
+// from a recent time window such as "yesterday", "today", or "last week".
+func detectTemporalHintWindow(query string, now time.Time) (time.Time, time.Time, bool) {
+	lower := strings.ToLower(query)
+	base := now.UTC()
+	startOfToday := time.Date(base.Year(), base.Month(), base.Day(), 0, 0, 0, 0, time.UTC)
+	switch {
+	case strings.Contains(lower, "yesterday"):
+		return startOfToday.AddDate(0, 0, -1), startOfToday.Add(-time.Second), true
+	case strings.Contains(lower, "earlier today"), strings.Contains(lower, "worked on today"), strings.Contains(lower, "built today"):
+		return startOfToday, base, true
+	case strings.Contains(lower, "last week"), strings.Contains(lower, "past week"):
+		return startOfToday.AddDate(0, 0, -14), base, true
+	case strings.Contains(lower, "last month"), strings.Contains(lower, "past month"):
+		return startOfToday.AddDate(0, 0, -45), base, true
+	default:
+		return time.Time{}, time.Time{}, false
+	}
+}
+
+// hintLines keeps the results that hold enough of the step's own words, scoring
+// against each hit's full indexed body so folder names and aliases count, puts
+// the ones holding the most first, and cuts each to a single short line.
+func hintLines(hits []searchHit, words []string, now time.Time) []string {
 	needed := hintWordsThatMustMatch
 	if len(words) < needed {
 		needed = len(words)
 	}
 	kept := []scoredHint{}
 	for _, hit := range hits {
-		line := oneLine(hit.asFact().Text)
-		score := wordsHeldBy(line, words)
+		score := wordsHeldBy(hit.body, words)
+		if score < needed {
+			score = wordsHeldBy(oneLine(hit.asFact().Text), words)
+		}
 		if score >= needed {
-			kept = append(kept, scoredHint{line: cutToRunes(line, maxHintRunes), score: score})
+			kept = append(kept, scoredHint{line: formatHintLine(hit, now), score: score})
 		}
 	}
 	slices.SortStableFunc(kept, func(first scoredHint, second scoredHint) int {
@@ -104,6 +158,17 @@ func hintLines(hits []searchHit, words []string) []string {
 		lines = append(lines, one.line)
 	}
 	return lines
+}
+
+// formatHintLine turns one search hit into a bounded prompt line, prefixing a
+// compact date tag when the memory is more than a day old.
+func formatHintLine(hit searchHit, now time.Time) string {
+	line := oneLine(hit.asFact().Text)
+	recorded := fromStoredTime(hit.recorded)
+	if !recorded.IsZero() && !now.IsZero() && now.Sub(recorded) >= 24*time.Hour {
+		line = "[" + recorded.Format("2006-01-02") + "] " + line
+	}
+	return cutToRunes(line, maxHintRunes)
 }
 
 // scoredHint is one candidate line together with how many of the step's own

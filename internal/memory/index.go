@@ -21,7 +21,7 @@ import (
 	"github.com/JaredTate/nerdgenie/internal/contract"
 )
 
-// The three kinds of thing the index holds, which is also what the id of a
+// The four kinds of thing the index holds, which is also what the id of a
 // search result says it is.
 const (
 	// factEntry is one fact from one of the two memory files or a dated note.
@@ -29,12 +29,14 @@ const (
 	// noteEntry is one markdown note in the memory folder, or the lines
 	// somebody wrote by hand at the top of a memory file.
 	noteEntry = "note"
-	// messageEntry is one message from the event log.
+	// messageEntry is one message or reply from the event log.
 	messageEntry = "message"
+	// episodeEntry is one structured receipt of a task or job.
+	episodeEntry = "episode"
 )
 
 // The prefixes that say what a search result is when it is not a fact, so that
-// one id space covers the facts, the notes, and the past messages.
+// one id space covers facts, notes, past messages, and task or job episodes.
 const (
 	// noteIDPrefix begins the id of a search result that is a note, and the
 	// rest of the id is the note's path inside the home folder.
@@ -42,9 +44,12 @@ const (
 	// messageIDPrefix begins the id of a search result that is a past message,
 	// and the rest of the id is that message's number in the event log.
 	messageIDPrefix = "msg:"
+	// episodeIDPrefix begins the id of a search result that is an episode, and
+	// the rest of the id is the task number or job id.
+	episodeIDPrefix = "ep:"
 )
 
-// The four tables this package owns inside the one SQLite file. internal/log
+// The five tables this package owns inside the one SQLite file. internal/log
 // owns the events table and the schema version, and nothing here touches them.
 var schemaStatements = []string{
 	`CREATE TABLE IF NOT EXISTS memory_facts (
@@ -71,6 +76,25 @@ var schemaStatements = []string{
 		source      TEXT NOT NULL,
 		PRIMARY KEY (kind, reference)
 	)`,
+	`CREATE TABLE IF NOT EXISTS episodes (
+		episode_id     TEXT PRIMARY KEY,
+		kind           TEXT NOT NULL,
+		job_id         TEXT NOT NULL,
+		status         TEXT NOT NULL,
+		ask            TEXT NOT NULL,
+		summary        TEXT NOT NULL,
+		aliases        TEXT NOT NULL,
+		project_folder TEXT NOT NULL,
+		files_json     TEXT NOT NULL,
+		ports_json     TEXT NOT NULL,
+		reply_excerpt  TEXT NOT NULL,
+		substantive    INTEGER NOT NULL DEFAULT 0,
+		automated      INTEGER NOT NULL DEFAULT 0,
+		started_at     TEXT NOT NULL,
+		ended_at       TEXT NOT NULL
+	)`,
+	`CREATE INDEX IF NOT EXISTS episodes_by_ended ON episodes (ended_at DESC)`,
+	`CREATE INDEX IF NOT EXISTS episodes_by_folder ON episodes (project_folder, ended_at DESC)`,
 	`CREATE VIRTUAL TABLE IF NOT EXISTS memory_search USING fts5(body, tokenize='unicode61')`,
 }
 

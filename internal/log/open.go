@@ -70,6 +70,15 @@ var schemaStatements = []string{
 	)`,
 	`CREATE INDEX IF NOT EXISTS events_by_task ON events (task_id, sequence)`,
 	`CREATE INDEX IF NOT EXISTS events_by_kind ON events (kind, sequence)`,
+	`CREATE INDEX IF NOT EXISTS events_by_task_kind ON events (task_id, kind, sequence)`,
+	`CREATE INDEX IF NOT EXISTS events_by_kind_task ON events (kind, task_id, sequence)`,
+}
+
+// additiveIndexes are created on existing schema-version-1 databases too so
+// newest-first bounded reads stay fast without changing the schema version.
+var additiveIndexes = []string{
+	`CREATE INDEX IF NOT EXISTS events_by_task_kind ON events (task_id, kind, sequence)`,
+	`CREATE INDEX IF NOT EXISTS events_by_kind_task ON events (kind, task_id, sequence)`,
 }
 
 // Log is one event log: the append-only events table in one SQLite file, with a
@@ -85,7 +94,10 @@ type Log struct {
 
 // A log is the one real event log, so the compiler is asked to say at once if it
 // ever stops matching the contract every other package writes against.
-var _ contract.Store = (*Log)(nil)
+var (
+	_ contract.Store        = (*Log)(nil)
+	_ contract.BoundedStore = (*Log)(nil)
+)
 
 // Open opens the event log in one SQLite file, making the file and its schema
 // when they are not there yet. The caller passes the path, which in a running
@@ -168,7 +180,21 @@ func (eventLog *Log) prepare(ctx context.Context) error {
 		return fmt.Errorf("the file %s is not a Nerd Genie event log, because it holds the tables %s rather than %s and %s, so point Nerd Genie at a different file or move this one aside",
 			eventLog.path, strings.Join(tables, ", "), eventsTable, versionTable)
 	}
-	return eventLog.checkVersion(ctx)
+	if err := eventLog.checkVersion(ctx); err != nil {
+		return err
+	}
+	return eventLog.ensureAdditiveIndexes(ctx)
+}
+
+// ensureAdditiveIndexes creates the composite lookup indexes on an existing
+// event log without bumping SchemaVersion.
+func (eventLog *Log) ensureAdditiveIndexes(ctx context.Context) error {
+	for _, statement := range additiveIndexes {
+		if _, err := eventLog.writer.ExecContext(ctx, statement); err != nil {
+			return fmt.Errorf("cannot add lookup indexes to the event log at %s: %w", eventLog.path, err)
+		}
+	}
+	return nil
 }
 
 // tableNames lists the tables already in the file, leaving out the ones SQLite

@@ -139,8 +139,9 @@ func (theLoop *Loop) finishJobTask(ctx context.Context, task Task, number string
 	if !failed {
 		theLoop.writeTheProjectDocuments(held)
 	}
+	theLoop.recordJobEpisodeReceipt(ctx, jobID, held, held.Header.Status, "", "", outcome.Report, task.Unattended, outcome.FilesChanged)
 	progress := progressLine(jobID, reportID, held) + theFailedChecksLine(outcome.JobProof) + theTookLine(theLoop.theTimingOf(ctx, jobID), taskID)
-	if err := theLoop.tell(ctx, task.Channel, outcome.Report+"\n"+progress); err != nil {
+	if err := theLoop.tell(ctx, number, task.Channel, outcome.Report+"\n"+progress); err != nil {
 		return outcome, err
 	}
 	if !everyTaskIsDone(held) {
@@ -216,7 +217,7 @@ func (theLoop *Loop) reorientOrPutDown(turnCtx, wrapCtx context.Context, task Ta
 // one-time budget: the job keeps going as many fresh starts as it takes.
 func (theLoop *Loop) boldlyReorientAndKeepGoing(ctx context.Context, task Task, number string, outcome Outcome) (Outcome, error) {
 	jobID, taskID := task.FromJob.JobID, task.FromJob.TaskID
-	if err := theLoop.tell(ctx, task.Channel, outcome.Report+"\n"+keepsGoingLine(jobID, taskID)); err != nil {
+	if err := theLoop.tell(ctx, number, task.Channel, outcome.Report+"\n"+keepsGoingLine(jobID, taskID)); err != nil {
 		return outcome, err
 	}
 	reoriented := Task{
@@ -240,7 +241,7 @@ func (theLoop *Loop) boldlyReorientAndKeepGoing(ctx context.Context, task Task, 
 // store answers the second ask with no.
 func (theLoop *Loop) pickTheTaskUpItself(ctx context.Context, task Task, number string, outcome Outcome) (Outcome, error) {
 	jobID, taskID := task.FromJob.JobID, task.FromJob.TaskID
-	if err := theLoop.tell(ctx, task.Channel, outcome.Report+"\n"+picksItUpLine(jobID, taskID)); err != nil {
+	if err := theLoop.tell(ctx, number, task.Channel, outcome.Report+"\n"+picksItUpLine(jobID, taskID)); err != nil {
 		return outcome, err
 	}
 	pickedUp := Task{
@@ -279,7 +280,7 @@ func (theLoop *Loop) setTheTaskAside(ctx context.Context, task Task, outcome Out
 	if !deferred {
 		return false, nil
 	}
-	return true, theLoop.tell(ctx, task.Channel, outcome.Report+"\n"+setAsideLine(jobID, taskID, reason))
+	return true, theLoop.tell(ctx, contract.RecordLogKey(contract.RecordJob, jobID), task.Channel, outcome.Report+"\n"+setAsideLine(jobID, taskID, reason))
 }
 
 // Why a task was set aside, in the line the person reads: it stopped on the
@@ -385,6 +386,8 @@ func (theLoop *Loop) closeTheJob(turnCtx, wrapCtx context.Context, where contrac
 	reviewCtx, stopReview := theLoop.timeForTheReview(turnCtx)
 	defer stopReview()
 	whole, answer := theLoop.askTheFourQuestions(reviewCtx, string(record.Print(held)))
+	summary, aliases := parseReviewExtras(whole)
+	theLoop.recordJobEpisodeReceipt(reviewCtx, jobID, held, contract.StatusDone, summary, aliases, report, unattended, nil)
 	outcome := "no lesson"
 	if answer != "" {
 		if err := theLoop.keepTheLesson(reviewCtx, offerTo, "job "+jobID, answer); err != nil {
@@ -395,16 +398,16 @@ func (theLoop *Loop) closeTheJob(turnCtx, wrapCtx context.Context, where contrac
 	theLoop.logTheQuestion(reviewCtx, contract.RecordLogKey(contract.RecordJob, jobID), "review", TheFourQuestions, whole, outcome)
 	sendCtx, stopSend := theLoop.timeToWrapUp(turnCtx)
 	defer stopSend()
-	return theLoop.tell(sendCtx, where, report)
+	return theLoop.tell(sendCtx, contract.RecordLogKey(contract.RecordJob, jobID), where, report)
 }
 
 // tell writes a message into the log and then sends it, which is the order
 // everything the user is told goes in.
-func (theLoop *Loop) tell(ctx context.Context, where contract.Channel, text string) error {
+func (theLoop *Loop) tell(ctx context.Context, taskID string, where contract.Channel, text string) error {
 	if where == nil || strings.TrimSpace(text) == "" {
 		return nil
 	}
-	if err := theLoop.logEvent(ctx, "", contract.EventReply, struct {
+	if err := theLoop.logEvent(ctx, taskID, contract.EventReply, struct {
 		Text string `json:"text"`
 	}{Text: text}); err != nil {
 		return err

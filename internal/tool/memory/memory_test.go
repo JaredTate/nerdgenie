@@ -51,8 +51,8 @@ func TestTheDescriptionFitsInTheCapAndTakesTheFixedFieldNames(t *testing.T) {
 	for _, field := range spec.Fields {
 		names = append(names, field.Name)
 	}
-	if strings.Join(names, ",") != "action,query,name,text,source" {
-		t.Errorf("the tool takes the fields %v, and the fixed names are action, query, and name", names)
+	if strings.Join(names, ",") != "action,query,when,name,text,source,kind,supersedes" {
+		t.Errorf("the tool takes the fields %v, want action,query,when,name,text,source,kind,supersedes", names)
 	}
 	if len(spec.Classes) != 2 {
 		t.Errorf("the tool claims the classes %v, and it both reads and writes", spec.Classes)
@@ -118,9 +118,9 @@ func TestBadInputIsRefusedWithALineTheModelCanActOn(t *testing.T) {
 	}
 	for _, broken := range []map[string]any{
 		{"action": "dance"},
-		{"action": "search"},
 		{"action": "get"},
 		{"action": "save"},
+		{"action": "save", "text": "missing a source"},
 		{"action": "get", "name": "f99"},
 	} {
 		if _, err := run(t, tool, broken); err == nil {

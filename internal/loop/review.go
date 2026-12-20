@@ -32,12 +32,14 @@ var theSignsOfToolMarkup = []string{"<parameter=", "</function>", "<function=", 
 
 // TheFourQuestions is the after-action review, borrowed whole from the U.S.
 // Army's own: what was supposed to happen, what happened, why they differ, and
-// what to keep or change. Only the fourth answer is ever kept.
-const TheFourQuestions = `The work is over. Answer these four questions, one line each, in this order and nothing else:
+// what to keep or change. Only the fourth answer is ever kept as a lesson;
+// optional SUMMARY: and ALIASES: lines enrich the episode search receipt.
+const TheFourQuestions = `The work is over. Answer these four questions, one line each, in this order:
 1. What was supposed to happen?
 2. What actually happened?
 3. Why was there a difference?
 4. What do we keep, and what do we change?
+Optional last lines: SUMMARY: <one sentence with folder or port> and ALIASES: <comma keywords>.
 ` + TheToolsAreOffLine
 
 // theOpeningsOfAProcedure are how a fourth answer that describes a way of doing
@@ -64,6 +66,7 @@ func (running *run) review(ctx context.Context) error {
 	ctx, done := running.theLoop.timeForTheReview(ctx)
 	defer done()
 	whole, answer := running.askTheFourQuestions(ctx, string(record.Print(held)))
+	running.reviewSummary, running.reviewAliases = parseReviewExtras(whole)
 	if answer == "" {
 		running.theLoop.logTheQuestion(ctx, running.taskID(), "review", TheFourQuestions, whole, "no lesson")
 		running.writeTheArchitectureSection(ctx)
@@ -136,6 +139,28 @@ func (theLoop *Loop) askTheFourQuestions(ctx context.Context, background string)
 	return whole, fourthAnswerIn(whole)
 }
 
+// parseReviewExtras pulls optional SUMMARY: and ALIASES: lines out of a review
+// reply so they enrich the episode receipt without leaking into MEMORY.md.
+func parseReviewExtras(text string) (summary string, aliases string) {
+	for _, line := range strings.Split(text, "\n") {
+		unnumbered := strings.TrimSpace(withoutItsNumber(strings.TrimSpace(line)))
+		upper := strings.ToUpper(unnumbered)
+		if strings.HasPrefix(upper, "SUMMARY:") {
+			summary = strings.TrimSpace(unnumbered[len("SUMMARY:"):])
+		} else if strings.HasPrefix(upper, "ALIASES:") {
+			aliases = strings.TrimSpace(unnumbered[len("ALIASES:"):])
+		}
+	}
+	return summary, aliases
+}
+
+// isReviewExtraLine says whether a line is one of the optional metadata lines
+// stripped before selecting the fourth answer.
+func isReviewExtraLine(trimmed string) bool {
+	upper := strings.ToUpper(strings.TrimSpace(withoutItsNumber(trimmed)))
+	return strings.HasPrefix(upper, "SUMMARY:") || strings.HasPrefix(upper, "ALIASES:")
+}
+
 // fourthAnswerIn picks the fourth line out of the review, which is the answer to
 // "what do we keep, and what do we change?". A model that wrote fewer lines has
 // its last one taken, because that is the one it was answering.
@@ -143,7 +168,7 @@ func fourthAnswerIn(text string) string {
 	lines := []string{}
 	for _, line := range strings.Split(text, "\n") {
 		trimmed := strings.TrimSpace(line)
-		if trimmed == "" || isAHeadingOrAQuestion(trimmed) {
+		if trimmed == "" || isAHeadingOrAQuestion(trimmed) || isReviewExtraLine(trimmed) {
 			continue
 		}
 		lines = append(lines, withoutItsNumber(trimmed))

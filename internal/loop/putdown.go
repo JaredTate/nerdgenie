@@ -118,7 +118,7 @@ func (theLoop *Loop) putTheTaskDown(ctx context.Context, task Task, number strin
 		marking = fmt.Errorf("cannot put job %s down on its task %s: %w", jobID, taskID, marking)
 		under = couldNotMarkLine(jobID, taskID, waiting, marking)
 	}
-	if err := theLoop.tell(ctx, task.Channel, outcome.Report+"\n"+under); err != nil {
+	if err := theLoop.tell(ctx, number, task.Channel, outcome.Report+"\n"+under); err != nil {
 		return err
 	}
 	return marking

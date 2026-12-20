@@ -27,12 +27,15 @@ func (running *agent) clearCommand(lastTasks *screenTasks) contract.Command {
 		Name:         clearName,
 		Help:         "Empty the screen, stop the running task, and start the next message as a fresh task.",
 		TerminalOnly: true,
-		Run: func(_ context.Context, _ string, _ contract.CommandContext) (string, error) {
+		Run: func(ctx context.Context, _ string, _ contract.CommandContext) (string, error) {
 			running.loop.Stop()
 			running.waitForTheTaskToEnd()
 			// The socket names its one sender after the channel, which is what
 			// starting.go reads off every message the terminal sends.
 			lastTasks.forget(screenNamed(contract.TerminalChannelName, contract.TerminalChannelName))
+			if running.jobs != nil {
+				_ = running.jobs.ClearPutDown(ctx)
+			}
 			return "", running.stream.Publish(contract.SocketEnvelope{
 				Type:  contract.SocketReply,
 				Text:  theClearedText,

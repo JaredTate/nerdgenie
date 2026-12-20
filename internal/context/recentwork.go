@@ -13,6 +13,8 @@ import (
 type RecentTask struct {
 	// Number is the task's number, as in "task 4".
 	Number int
+	// Label overrides "task N" when set, such as "job j2".
+	Label string
 	// Status is how the task ended: done, or stopped or failed when the person
 	// set it aside. A done task's status is not printed, because done is what
 	// recent work usually is.
@@ -23,6 +25,10 @@ type RecentTask struct {
 	// what it last produced, the files it changed, and where the model said
 	// the work stood.
 	Standing string
+	// Folder is the project folder where the work happened, when known.
+	Folder string
+	// Ports lists localhost addresses or port numbers served by the work.
+	Ports []string
 	// Files lists the full paths changed during the task, when any were logged.
 	Files []string
 	// Decisions lists the key choices recorded during the task, with their
@@ -30,6 +36,10 @@ type RecentTask struct {
 	Decisions []string
 	// Reply is the final answer sent to the user when the task ended.
 	Reply string
+	// Substantive marks real work (files, folder, or a job) as opposed to a
+	// trivial zero-edit reply, so a trivial task never evicts the real build's
+	// continuity details.
+	Substantive bool
 }
 
 // The bounds on the recent-work block, so it can never grow the prompt without
@@ -39,7 +49,7 @@ type RecentTask struct {
 const (
 	// MaxRecentTasks is the most recent tasks the block ever names. The caller
 	// passes them newest first, and only this many are kept.
-	MaxRecentTasks = 3
+	MaxRecentTasks = 5
 	// MaxRecentAskRunes bounds the ask on one line, after it is cut to its first
 	// sentence.
 	MaxRecentAskRunes = 100
@@ -63,35 +73,64 @@ const (
 const recentWorkHeading = "**Recent work.** The tasks most recently finished or set down, newest first."
 
 // recentWorkText writes the recent-work block: one line per task in the form
-// "task N: ask — standing", at most the three most recent, each line bounded in
-// length. It is called only when there is at least one task, so it never returns
-// the empty string.
+// "task N: ask — standing", at most MaxRecentTasks newest first, each line
+// bounded in length. When the newest item is a trivial zero-edit reply, the
+// newest substantive task or job also carries its folder, files, ports, and
+// reply details so real project continuity is never lost.
 func recentWorkText(tasks []RecentTask) string {
 	if len(tasks) > MaxRecentTasks {
 		tasks = tasks[:MaxRecentTasks]
 	}
 	lines := make([]string, 0, len(tasks)*4)
+	enrichedSubstantive := false
 	for index, task := range tasks {
 		status := ""
 		if task.Status != "" && task.Status != "done" {
 			status = " (" + task.Status + ")"
 		}
-		lines = append(lines, fmt.Sprintf("task %d%s: %s — %s",
-			task.Number, status,
+		label := task.Label
+		if label == "" {
+			label = fmt.Sprintf("task %d", task.Number)
+		}
+		summaryLine := fmt.Sprintf("%s%s: %s — %s",
+			label, status,
 			cutToRunes(firstSentence(oneLine(task.Ask)), MaxRecentAskRunes),
-			cutToRunes(oneLine(task.Standing), MaxRecentStandingRunes)))
+			cutToRunes(oneLine(task.Standing), MaxRecentStandingRunes))
+		lines = append(lines, summaryLine)
+		hasDetails := task.Folder != "" || len(task.Ports) > 0 || len(task.Files) > 0 || len(task.Decisions) > 0 || strings.TrimSpace(task.Reply) != ""
 		if index == 0 {
 			lines = append(lines, recentHandoffDetails(task)...)
+			if task.Substantive || task.Folder != "" || len(task.Files) > 0 {
+				enrichedSubstantive = true
+			}
+		} else if !enrichedSubstantive && (task.Substantive || task.Folder != "" || len(task.Files) > 0) && hasDetails {
+			lines = append(lines, recentHandoffDetails(task)...)
+			enrichedSubstantive = true
+		} else if task.Folder != "" || len(task.Ports) > 0 {
+			lines = append(lines, recentLocationLines(task)...)
 		}
 	}
 	return strings.Join(lines, "\n")
 }
 
-// recentHandoffDetails writes bounded detail lines for the most recent task
-// when full paths, decisions, or a final reply are available, so a follow-up
-// starts with concrete context instead of starting blind.
-func recentHandoffDetails(task RecentTask) []string {
+// recentLocationLines writes compact folder and port lines for older recent
+// tasks so every recent project keeps its exact path and local address visible.
+func recentLocationLines(task RecentTask) []string {
 	details := []string{}
+	if folder := strings.TrimSpace(task.Folder); folder != "" {
+		details = append(details, "  folder: "+cutToRunes(oneLine(folder), MaxRecentReplyRunes))
+	}
+	if len(task.Ports) > 0 {
+		details = append(details, "  ports: "+cutToRunes(oneLine(strings.Join(task.Ports, ", ")), MaxRecentReplyRunes))
+	}
+	return details
+}
+
+// recentHandoffDetails writes bounded detail lines for the most recent task or
+// substantive build when full paths, folder, ports, decisions, or a final reply
+// are available, so a follow-up starts with concrete context instead of blind.
+func recentHandoffDetails(task RecentTask) []string {
+	details := recentLocationLines(task)
 	if len(task.Files) > 0 {
 		shown := task.Files
 		if len(shown) > MaxRecentFiles {

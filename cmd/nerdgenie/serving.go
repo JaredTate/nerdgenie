@@ -25,7 +25,7 @@ func (running *agent) serve(ctx context.Context) error {
 	defer stopThem()
 
 	alongside := []func(context.Context){
-		running.drain, running.runDueJobs, running.feedTheWatchdog, running.openTheSignalChannel,
+		running.drain, running.runDueJobs, running.feedTheWatchdog, running.openTheSignalChannel, running.catchUpMemoryIndex,
 	}
 	working := make(chan struct{}, len(alongside))
 	for _, work := range alongside {
@@ -49,6 +49,17 @@ func (running *agent) serve(ctx context.Context) error {
 func (running *agent) feedTheWatchdog(ctx context.Context) {
 	if err := running.guard.FeedWatchdog(ctx); err != nil && ctx.Err() == nil {
 		running.note("the service manager is no longer being told the program is alive: " + err.Error())
+	}
+}
+
+// catchUpMemoryIndex finishes indexing any event-log backlog left over after
+// startup's per-run budget so live search sees every historical message.
+func (running *agent) catchUpMemoryIndex(ctx context.Context) {
+	if running.memories == nil {
+		return
+	}
+	if err := running.memories.CatchUp(ctx); err != nil && ctx.Err() == nil {
+		running.note("the memory index catch-up stopped early: " + err.Error())
 	}
 }
 

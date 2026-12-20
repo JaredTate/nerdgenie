@@ -147,6 +147,26 @@ func (jobs *Jobs) Resume(ctx context.Context, jobID string) error {
 	return jobs.setState(ctx, jobID, contract.JobRunning)
 }
 
+// ClearPutDown clears the put-down mark on every paused job so a "/clear"
+// really starts the next message as a fresh task rather than picking up an
+// earlier paused job task.
+func (jobs *Jobs) ClearPutDown(ctx context.Context) error {
+	jobs.guard.Lock()
+	defer jobs.guard.Unlock()
+	for _, jobID := range jobs.order {
+		held := jobs.held[jobID]
+		if held.state.PutDown == nil {
+			continue
+		}
+		changed := held.state
+		changed.PutDown = nil
+		if err := jobs.saveState(ctx, jobID, held, changed); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // RunNow starts the job's next task without waiting for its date. The date is
 // taken off the next unfinished task rather than merely ignored once, because a
 // run-now that only changed where the job stood would leave the task waiting for

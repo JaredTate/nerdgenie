@@ -36,6 +36,13 @@ const buildingToolsTakes = 30 * time.Second
 // one function that starts a task is where a message is handed to a task already
 // under way, and the commands, because the clear command forgets from it.
 func (running *agent) openTheFront(ctx context.Context) error {
+	if timed, ok := running.events.(*timedStore); ok && running.memories != nil {
+		timed.SetOnAppend(func(appendCtx context.Context, event contract.Event) {
+			if event.Kind == contract.EventMessage || event.Kind == contract.EventReply {
+				_ = running.memories.IndexEvent(appendCtx, event)
+			}
+		})
+	}
 	if err := running.openTheModelAndTheScreens(); err != nil {
 		return err
 	}
@@ -388,6 +395,7 @@ func (running *agent) openTheLoop() error {
 		RecordLine:   running.noteRecordLine,
 		Deltas:       running.streamReplyPiece,
 		ReplyEnded:   running.finishStreamedReply,
+		OnTaskEnd:    running.parkBrowserAfterTask,
 
 		WorkingDirectory: theWorkingFolder(running.settings.SandboxRoots, running.home.Root),
 	})
@@ -404,6 +412,18 @@ func (running *agent) openTheLoop() error {
 		Send:   running.sendToTheUserHere,
 	})
 	return err
+}
+
+// parkBrowserAfterTask parks any open browser tab on about:blank once a task
+// ends so heavy pages (such as WebGL under SwiftShader) do not keep burning
+// CPU while the daemon is idle or running non-browser tasks.
+func (running *agent) parkBrowserAfterTask(ctx context.Context, _ loop.Outcome) {
+	if running.browser == nil {
+		return
+	}
+	if err := running.browser.ParkIdle(ctx); err != nil {
+		running.note("could not park the browser tab after the task ended: " + err.Error())
+	}
 }
 
 // dryRunOneSkill is the skill store's own dry run, which contract.Skill does not

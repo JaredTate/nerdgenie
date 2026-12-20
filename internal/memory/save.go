@@ -95,11 +95,13 @@ func (memory *Memory) prepareOneFact(ctx context.Context, transaction runner, fa
 }
 
 // familyOf says which file a fact belongs in: the file the fact it supersedes
-// went to, or the one its id points at, which is USER.md for an id beginning
-// with the user prefix and MEMORY.md for everything else.
+// went to, or the one its kind or id points at, which is USER.md for user or
+// feedback facts and ids beginning with the user prefix, and MEMORY.md for
+// everything else.
 func familyOf(ctx context.Context, transaction runner, fact contract.Fact) (factFamily, error) {
 	if fact.Supersedes == "" {
-		if strings.HasPrefix(fact.ID, userFactPrefix) {
+		kind := strings.ToLower(strings.TrimSpace(fact.Kind))
+		if kind == "user" || kind == "feedback" || strings.HasPrefix(fact.ID, userFactPrefix) {
 			return userFacts, nil
 		}
 		return worldFacts, nil

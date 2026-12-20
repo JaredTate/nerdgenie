@@ -80,7 +80,7 @@ func builtInTools(settings Settings) []contract.Tool {
 			AllowedHosts:        settings.AllowedHosts,
 			Timeout:             settings.toolTimeout(),
 		}),
-		memory.New(memory.Settings{Memory: settings.Memory}),
+		memory.New(memory.Settings{Memory: settings.Memory, Clock: settings.Clock}),
 		task.New(task.Settings{Records: settings.Records}),
 		skill.New(skill.Settings{Skills: settings.Skills}),
 		job.New(job.Settings{Jobs: settings.Jobs, Records: settings.Records}),

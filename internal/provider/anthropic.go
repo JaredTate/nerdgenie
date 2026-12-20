@@ -187,7 +187,7 @@ func anthropicBlocksFor(message contract.Message) []anthropicBlock {
 			})
 		}
 		if result.Picture != "" {
-			blocks = append(blocks, anthropicBlock{Type: "image", Source: &anthropicImageSource{Type: "base64", MediaType: "image/png", Data: result.Picture}})
+			blocks = append(blocks, anthropicBlock{Type: "image", Source: &anthropicImageSource{Type: "base64", MediaType: pictureMediaType(result.Picture), Data: result.Picture}})
 		}
 	}
 	if message.Text != "" {

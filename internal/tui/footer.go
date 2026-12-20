@@ -24,6 +24,7 @@ const maxFooterHints = 16
 const (
 	sendHint    = "↵ send"
 	newlineHint = "^J newline"
+	historyHint = "↑↓ history"
 	stopHint    = "esc stop"
 	quitHint    = "^C quit"
 )
@@ -79,9 +80,9 @@ func (screen *Screen) ownHints() []string {
 	case screen.focusedCard() != nil:
 		return screen.focusedCard().hints()
 	case screen.busy():
-		return []string{sendHint, newlineHint, stopHint, quitHint}
+		return []string{sendHint, newlineHint, historyHint, stopHint, quitHint}
 	default:
-		return []string{sendHint, newlineHint, quitHint}
+		return []string{sendHint, newlineHint, historyHint, quitHint}
 	}
 }
 

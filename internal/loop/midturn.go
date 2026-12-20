@@ -52,7 +52,7 @@ func (running *run) readTheMessages(ctx context.Context, messages []contract.Inb
 func (running *run) takeTheCorrection(ctx context.Context, message contract.Inbound) error {
 	running.hadCorrection = true
 	running.forgetTheCalls()
-	running.remember(contract.Message{Role: contract.RoleUser, Text: message.Text})
+	running.rememberUserMessage(message)
 	if err := running.theLoop.logEvent(ctx, running.number, contract.EventMessage, message); err != nil {
 		return err
 	}

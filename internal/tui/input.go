@@ -12,6 +12,21 @@ const (
 	maxInputRows = 5
 	// maxHistoryEntries is how many past messages Up walks back through.
 	maxHistoryEntries = 100
+	// composerPlaceholder invites typing when the composer box is empty.
+	composerPlaceholder = "Type a message, drag an image here, or press / for commands..."
+	// composerTitle labels the top rail of the elevated composer box.
+	composerTitle = "Message Nerd Genie"
+	// composerRightHint sits on the right end of the composer's top rail.
+	composerRightHint = "drag images here · /help"
+	// composerRailGlyph draws the side walls of the elevated composer box.
+	composerRailGlyph = '│'
+	// composerCursorGlyph draws a bright crisp block-bar cursor at the end of
+	// input without colliding with the welcome wordmark's full block glyph or
+	// emitting ANSI codes on NO_COLOR terminals.
+	composerCursorGlyph = '▍'
+	// minFramedComposerHeight is the shortest terminal that draws the full
+	// 5-row rounded composer box with top and bottom breathing room.
+	minFramedComposerHeight = 22
 )
 
 // editor is the input box's own state: the letters typed so far, where the
@@ -71,6 +86,34 @@ func (typed *editor) backspace() {
 	typed.cursor--
 }
 
+// deleteForward removes the character sitting under the cursor.
+func (typed *editor) deleteForward() {
+	if typed.cursor >= len(typed.letters) {
+		return
+	}
+	typed.letters = append(typed.letters[:typed.cursor], typed.letters[typed.cursor+1:]...)
+}
+
+// deleteWordBack removes the word (and trailing spaces) before the cursor.
+func (typed *editor) deleteWordBack() {
+	if typed.cursor == 0 {
+		return
+	}
+	end := typed.cursor
+	start := end
+	for start > 0 && (typed.letters[start-1] == ' ' || typed.letters[start-1] == '\t') {
+		start--
+	}
+	for start > 0 && typed.letters[start-1] != ' ' && typed.letters[start-1] != '\t' && typed.letters[start-1] != '\n' {
+		start--
+	}
+	if start == end && start > 0 {
+		start--
+	}
+	typed.letters = append(typed.letters[:start], typed.letters[end:]...)
+	typed.cursor = start
+}
+
 // moveBy walks the cursor left or right, and never off either end.
 func (typed *editor) moveBy(places int) {
 	typed.cursor += places
@@ -97,10 +140,16 @@ func (typed editor) shownLetters() []rune {
 	return shown
 }
 
-// inputRows draws the rows under the second rule: the dim title above the
-// input box when the program has asked for something in particular, the box
-// itself, and the footer's row of key hints under it, which the status strip
-// then follows as the frame's last row.
+// usesFramedComposer says whether this terminal is tall enough for the full
+// 5-row rounded elevated composer box with interior breathing room.
+func (screen *Screen) usesFramedComposer() bool {
+	return screen.height >= minFramedComposerHeight
+}
+
+// inputRows draws the composer section at the bottom of the frame: on normal
+// terminals, a full rounded box (top header rail, top breathing row or image
+// chip bar, roomy typing rows, bottom breathing row, bottom rounded border)
+// followed by the footer key hints. On tiny terminals it stays compact.
 func (screen *Screen) inputRows() []string {
 	drawn := []string{}
 	for _, line := range wrapText(screen.inputTitle(), screen.width-2*marginColumns) {
@@ -112,8 +161,155 @@ func (screen *Screen) inputRows() []string {
 		above.add(styleDim, line)
 		drawn = append(drawn, above.render(screen.colors))
 	}
+	if !screen.usesFramedComposer() {
+		if len(screen.attachments) > 0 {
+			drawn = append(drawn, screen.attachmentChipRow())
+		}
+		drawn = append(drawn, screen.editorRows()...)
+		return append(drawn, screen.hintsRow())
+	}
+	drawn = append(drawn, screen.composerTopBorderRow())
+	if len(screen.attachments) > 0 {
+		drawn = append(drawn, screen.attachmentChipRow())
+	} else {
+		drawn = append(drawn, screen.composerPadRow())
+	}
 	drawn = append(drawn, screen.editorRows()...)
+	drawn = append(drawn, screen.composerPadRow())
+	drawn = append(drawn, screen.composerBottomBorderRow())
 	return append(drawn, screen.hintsRow())
+}
+
+// composerBoxWidth is the outer width of the full-width rounded composer box.
+func (screen *Screen) composerBoxWidth() int {
+	return max(screen.width-2*marginColumns, 10)
+}
+
+// composerBorderStyle draws the glowing accent box frame while typing is
+// active, red while recording voice, amber while transcribing, or dim when a
+// card holds keyboard focus.
+func (screen *Screen) composerBorderStyle() style {
+	switch {
+	case screen.voiceMode == voiceRecording:
+		return styleBad
+	case screen.voiceMode == voiceTranscribing:
+		return styleWarn
+	case screen.focusedCard() != nil:
+		return styleDim
+	default:
+		return styleAccent
+	}
+}
+
+// composerBarStyle returns the bright accent wall on the card fill while typing
+// is active, or a quieter wall while a card owns keyboard focus.
+func (screen *Screen) composerBarStyle() style {
+	if screen.focusedCard() != nil {
+		return styleCardDim
+	}
+	return stylePersonBar
+}
+
+// composerTopBorderRow draws the rounded top border with embedded title,
+// optional live voice status, drag/help hint, and clickable voice button.
+func (screen *Screen) composerTopBorderRow() string {
+	boxWidth := screen.composerBoxWidth()
+	border := screen.composerBorderStyle()
+	title, titleStyle := screen.composerHeaderTitle()
+	line := row{}
+	line.blanks(marginColumns)
+	line.add(border, "╭─ ")
+	line.add(titleStyle, cutTo(title, max(boxWidth-6, 1)))
+	line.add(border, " ")
+	screen.appendComposerRightChrome(&line, boxWidth, border)
+	return line.render(screen.colors)
+}
+
+// composerHeaderTitle chooses the left-side title and style for the composer's
+// top rail based on whether voice capture, secret entry, or normal chat is active.
+func (screen *Screen) composerHeaderTitle() (string, style) {
+	switch {
+	case screen.voiceMode == voiceRecording:
+		return "● RECORDING " + screen.voiceDurationLabel(), styleBad
+	case screen.voiceMode == voiceTranscribing:
+		return "◐ Transcribing voice...", styleWarn
+	case screen.input.secret:
+		return "Secret Input", styleBold
+	case screen.askingWhyNot:
+		return "Rejection Reason", styleBold
+	case screen.focusedCard() != nil:
+		return composerTitle, styleDim
+	default:
+		return composerTitle, styleBold
+	}
+}
+
+// appendComposerRightChrome fills the right side of the composer's top rail
+// with the optional hint text and clickable voice button chip.
+func (screen *Screen) appendComposerRightChrome(line *row, boxWidth int, border style) {
+	button := screen.voiceButtonText()
+	buttonStyle := styleChip
+	if screen.voiceMode == voiceRecording {
+		buttonStyle = styleBad
+	} else if screen.voiceMode == voiceTranscribing {
+		buttonStyle = styleWarn
+	}
+	hint := composerRightHint
+	if screen.voiceMode == voiceRecording {
+		hint = "Enter to stop · Esc cancel"
+	}
+
+	remaining := marginColumns + boxWidth - line.width
+	buttonWidth := displayWidth(button)
+	if button != "" && remaining >= buttonWidth+4 {
+		hintBlock := " " + hint + "  "
+		if remaining >= displayWidth(hintBlock)+buttonWidth+4 {
+			fill := remaining - displayWidth(hintBlock) - buttonWidth - 2
+			line.add(border, strings.Repeat(string(ruleGlyph), fill))
+			line.add(styleDim, hintBlock)
+			line.add(buttonStyle, button)
+			line.add(border, "─╮")
+			return
+		}
+		fill := remaining - buttonWidth - 2
+		line.add(border, strings.Repeat(string(ruleGlyph), max(fill, 0)))
+		line.add(buttonStyle, button)
+		line.add(border, "─╮")
+		return
+	}
+	rightLabel := " " + hint + " ─╮"
+	if remaining >= displayWidth(rightLabel)+2 {
+		fill := remaining - displayWidth(rightLabel)
+		line.add(border, strings.Repeat(string(ruleGlyph), fill))
+		line.add(styleDim, " "+hint+" ")
+		line.add(border, "─╮")
+	} else if remaining >= 1 {
+		if remaining > 1 {
+			line.add(border, strings.Repeat(string(ruleGlyph), remaining-1))
+		}
+		line.add(border, "╮")
+	}
+}
+
+// composerBottomBorderRow draws the rounded bottom border of the composer box.
+func (screen *Screen) composerBottomBorderRow() string {
+	boxWidth := screen.composerBoxWidth()
+	border := screen.composerBorderStyle()
+	line := row{}
+	line.blanks(marginColumns)
+	line.add(border, "╰"+strings.Repeat(string(ruleGlyph), max(boxWidth-2, 0))+"╯")
+	return line.render(screen.colors)
+}
+
+// composerPadRow draws one shaded breathing row inside the rounded composer box.
+func (screen *Screen) composerPadRow() string {
+	boxWidth := screen.composerBoxWidth()
+	line := row{}
+	line.blanks(marginColumns)
+	line.add(screen.composerBarStyle(), string(composerRailGlyph))
+	line.padWith(styleCard, max(boxWidth-2, 0))
+	line.add(screen.composerBarStyle(), string(composerRailGlyph))
+	return line.render(screen.colors)
 }
 
 // inputTitle is the dim line above the box: what secret the program is asking
@@ -142,81 +338,119 @@ func (screen *Screen) promptText() string {
 	return "*"
 }
 
-// editorRows draws the box itself: the prompt glyph, then the text, breaking at
-// the right-hand edge and growing to five rows before it scrolls inside.
+// inputSlice is one visual row of the composer together with its rune start
+// index in the underlying slice, so multi-line text tracks cursor placement.
+type inputSlice struct {
+	runes []rune
+	start int
+}
+
+// editorRows draws the composer text rows inside the shaded card, respecting
+// explicit newlines and wrapping at the card's right wall up to maxInputRows.
 func (screen *Screen) editorRows() []string {
 	promptWidth := displayWidth(screen.promptText())
-	textWidth := screen.width - 2*marginColumns - promptWidth - 1
+	// Card interior: left wall (1) + pad (2) + prompt + pad (2) + right pad (2) + right wall (1).
+	textWidth := screen.composerBoxWidth() - promptWidth - 8
 	if textWidth < 1 {
 		textWidth = 1
 	}
 
 	letters := screen.input.shownLetters()
+	empty := len(letters) == 0
 	cursorAt := screen.input.cursor
 	if cursorAt >= len(letters) {
-		// The cursor sits past the last character, so it is drawn as the
-		// underscore docs/TUI_DESIGN.md shows rather than over a character.
-		letters = append(letters, '_')
+		letters = append(letters, composerCursorGlyph)
 		cursorAt = -1
 	}
-	pieces := chunkRunes(letters, textWidth)
-	first := max(len(pieces)-maxInputRows, 0)
+	slices := splitInputSlices(letters, textWidth)
+	first := max(len(slices)-maxInputRows, 0)
 
 	drawn := []string{}
-	start := 0
-	for number, piece := range pieces {
+	for number, part := range slices {
 		if number >= first {
-			drawn = append(drawn, screen.editorRow(number == first, piece, cursorAt-start, promptWidth))
+			showHint := empty && number == first && !screen.input.secret && !screen.askingWhyNot && screen.focusedCard() == nil
+			drawn = append(drawn, screen.editorRow(number == first, part.runes, cursorAt-part.start, promptWidth, showHint))
 		}
-		start += len(piece)
 	}
 	return drawn
 }
 
-// editorRow draws one row of the box, with the cursor on it when the cursor
-// falls inside this row.
-func (screen *Screen) editorRow(withPrompt bool, piece []rune, cursorAt int, promptWidth int) string {
+// editorRow draws one roomy shaded composer row with glowing left and right
+// walls, bold prompt, crisp white text, bright cursor, and optional placeholder.
+func (screen *Screen) editorRow(withPrompt bool, piece []rune, cursorAt int, promptWidth int, showHint bool) string {
+	boxWidth := screen.composerBoxWidth()
 	line := row{}
 	line.blanks(marginColumns)
+	line.add(screen.composerBarStyle(), string(composerRailGlyph))
+	line.padWith(styleCard, 2)
 	if withPrompt {
-		line.add(styleAccent, screen.promptText())
-		line.blanks(1)
+		line.add(screen.composerBarStyle(), screen.promptText())
+		line.padWith(styleCard, 2)
 	} else {
-		line.blanks(promptWidth + 1)
+		line.padWith(styleCard, promptWidth+2)
 	}
+	textStyle := screen.inputStyle()
 	if cursorAt >= 0 && cursorAt < len(piece) {
-		line.add(screen.inputStyle(), string(piece[:cursorAt]))
+		line.add(textStyle, string(piece[:cursorAt]))
 		line.add(styleReverse, string(piece[cursorAt]))
-		line.add(screen.inputStyle(), string(piece[cursorAt+1:]))
-		return line.render(screen.colors)
+		line.add(textStyle, string(piece[cursorAt+1:]))
+	} else {
+		line.add(textStyle, string(piece))
 	}
-	line.add(screen.inputStyle(), string(piece))
+	rightWallAt := marginColumns + boxWidth - 1
+	if showHint {
+		room := rightWallAt - 2 - line.width
+		if room > 3 {
+			line.padWith(styleCard, 1)
+			line.add(styleCardDim, cutTo(composerPlaceholder, room-1))
+		}
+	}
+	if remaining := rightWallAt - line.width; remaining > 0 {
+		line.padWith(styleCard, remaining)
+	}
+	line.add(screen.composerBarStyle(), string(composerRailGlyph))
 	return line.render(screen.colors)
 }
 
-// inputStyle draws the box dim while a card is waiting for an answer, because
-// the card has the keys until it is answered.
+// inputStyle draws typed text crisp white on the composer card, or dim while a
+// card holds keyboard focus.
 func (screen *Screen) inputStyle() style {
 	if screen.focusedCard() != nil {
-		return styleDim
+		return styleCardDim
 	}
-	return styleNormal
+	return styleCard
 }
 
-// chunkRunes breaks characters into pieces that each fit in the width, and
-// always returns at least one piece so that an empty box still has a row.
-func chunkRunes(letters []rune, width int) [][]rune {
-	pieces := [][]rune{}
-	rest := letters
-	for len(rest) > 0 {
-		end := hardFit(rest, width)
-		pieces = append(pieces, rest[:end])
-		rest = rest[end:]
+// splitInputSlices breaks typed runes into visual rows, honouring explicit
+// newlines first and then hard-wrapping each line to width.
+func splitInputSlices(letters []rune, width int) []inputSlice {
+	slices := []inputSlice{}
+	index := 0
+	for index <= len(letters) {
+		lineEnd := index
+		for lineEnd < len(letters) && letters[lineEnd] != '\n' {
+			lineEnd++
+		}
+		segment := letters[index:lineEnd]
+		if len(segment) == 0 {
+			slices = append(slices, inputSlice{runes: nil, start: index})
+		} else {
+			offset := 0
+			for offset < len(segment) {
+				step := hardFit(segment[offset:], width)
+				slices = append(slices, inputSlice{runes: segment[offset : offset+step], start: index + offset})
+				offset += step
+			}
+		}
+		if lineEnd == len(letters) {
+			break
+		}
+		index = lineEnd + 1
 	}
-	if len(pieces) == 0 {
-		return [][]rune{{}}
+	if len(slices) == 0 {
+		return []inputSlice{{}}
 	}
-	return pieces
+	return slices
 }
 
 // canDrawEmoji says whether the terminal's language settings promise that it can

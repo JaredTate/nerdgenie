@@ -117,26 +117,62 @@ func (screen *Screen) pressedWhileGivingAReason(key tea.KeyPressMsg) bool {
 }
 
 // pressedInTheInputBox is the ordinary case: a binding that edits what is being
-// typed, or a character going into it.
+// typed, voice recording keys, or a character going into it.
 func (screen *Screen) pressedInTheInputBox(key tea.KeyPressMsg) tea.Cmd {
-	screen.editWithTheKey(key)
+	if screen.voiceMode == voiceRecording {
+		if key.Code == tea.KeyEsc {
+			screen.cancelVoice()
+			return nil
+		}
+		if key.Code == tea.KeyEnter {
+			return screen.finishVoiceRecording()
+		}
+	}
+	if key.Code == 'v' && key.Mod == tea.ModAlt {
+		return screen.toggleVoice()
+	}
+	cmd := screen.editWithTheKey(key)
 	screen.judgePalette()
-	return nil
+	return cmd
 }
 
-// editWithTheKey is the table of bindings the input box holds. Ctrl+J is asked
-// about first, because a control combination carries the plain letter as its
-// code and would otherwise be typed as one.
-func (screen *Screen) editWithTheKey(key tea.KeyPressMsg) {
-	if heldWithControl(key, 'j') {
+// editWithTheKey is the table of bindings the input box holds. Control chords
+// are checked first, because a control combination carries the plain letter as
+// its code and would otherwise be typed as one.
+func (screen *Screen) editWithTheKey(key tea.KeyPressMsg) tea.Cmd {
+	switch {
+	case heldWithControl(key, 'j'):
 		screen.input.insert("\n")
-		return
+		return nil
+	case heldWithControl(key, 'a'):
+		screen.input.cursor = 0
+		return nil
+	case heldWithControl(key, 'e'):
+		screen.input.moveBy(len(screen.input.letters))
+		return nil
+	case heldWithControl(key, 'u'):
+		screen.input.clear()
+		screen.attachments = nil
+		return nil
+	case heldWithControl(key, 'w'):
+		screen.input.deleteWordBack()
+		return nil
+	}
+	if key.Code == tea.KeyEnter && (key.Mod&tea.ModShift != 0 || key.Mod&tea.ModAlt != 0) {
+		screen.input.insert("\n")
+		return nil
 	}
 	switch key.Code {
 	case tea.KeyEnter:
-		screen.sendWhatWasTyped()
+		return screen.sendWhatWasTyped()
 	case tea.KeyBackspace:
+		if len(screen.input.letters) == 0 && len(screen.attachments) > 0 {
+			screen.attachments = screen.attachments[:len(screen.attachments)-1]
+			return nil
+		}
 		screen.input.backspace()
+	case tea.KeyDelete:
+		screen.input.deleteForward()
 	case tea.KeyLeft:
 		screen.input.moveBy(-1)
 	case tea.KeyRight:
@@ -158,6 +194,7 @@ func (screen *Screen) editWithTheKey(key tea.KeyPressMsg) {
 			screen.typeInto(key.Text)
 		}
 	}
+	return nil
 }
 
 // typeInto puts characters in the input box, and opens the command palette when
@@ -196,22 +233,44 @@ func (screen *Screen) pressedQuit() tea.Cmd {
 // it starts with a slash, and as a message otherwise. The person's own words go
 // into the transcript at once, because they are what the person just did, and
 // the view comes back to the newest row to show them.
-func (screen *Screen) sendWhatWasTyped() {
-	text := screen.input.text()
-	if strings.TrimSpace(text) == "" {
-		return
+func (screen *Screen) sendWhatWasTyped() tea.Cmd {
+	raw := screen.input.text()
+	if strings.EqualFold(strings.TrimSpace(raw), "/voice") && len(screen.attachments) == 0 {
+		screen.input.clear()
+		screen.closePalette()
+		return screen.toggleVoice()
+	}
+	inlineImages, cleaned := extractDroppedImages(raw)
+	if len(inlineImages) > 0 {
+		screen.attachImages(inlineImages)
+		raw = cleaned
+	}
+	attachments := append([]string(nil), screen.attachments...)
+	if strings.TrimSpace(raw) == "" && len(attachments) == 0 {
+		return nil
+	}
+	text := raw
+	if strings.TrimSpace(text) == "" && len(attachments) > 0 {
+		text = "Look at the attached image."
+		if len(attachments) > 1 {
+			text = "Look at the attached images."
+		}
 	}
 	screen.input.clear()
+	screen.attachments = nil
 	screen.rememberTyped(text)
 	screen.showTheNewest()
-	screen.remember(block{kind: blockPerson, text: text})
+	screen.remember(block{kind: blockPerson, text: formatPersonWithAttachments(text, attachments)})
 	screen.answerTheQuestion()
 
-	envelope := contract.SocketEnvelope{Type: contract.SocketMessage, Text: text}
-	if command, isCommand := slashCommand(text); isCommand {
-		envelope = contract.SocketEnvelope{Type: contract.SocketCommand, Text: command}
+	envelope := contract.SocketEnvelope{Type: contract.SocketMessage, Text: text, Attachments: attachments}
+	if len(attachments) == 0 {
+		if command, isCommand := slashCommand(text); isCommand {
+			envelope = contract.SocketEnvelope{Type: contract.SocketCommand, Text: command}
+		}
 	}
 	screen.tell(envelope)
+	return nil
 }
 
 // slashCommand reads a typed line as a slash command, and says false when it is
@@ -229,21 +288,29 @@ func (screen *Screen) tell(envelope contract.SocketEnvelope) {
 	}
 }
 
-// rememberTyped keeps what was sent so that Up walks back through it, and never
-// keeps more than the cap.
+// rememberTyped keeps what was sent so that Up walks back through it, persists
+// it to disk when configured, and never keeps more than the cap.
 func (screen *Screen) rememberTyped(text string) {
-	screen.history = append(screen.history, text)
-	if len(screen.history) > maxHistoryEntries {
-		screen.history = screen.history[len(screen.history)-maxHistoryEntries:]
+	if len(screen.history) == 0 || screen.history[len(screen.history)-1] != text {
+		screen.history = append(screen.history, text)
+		if len(screen.history) > maxHistoryEntries {
+			screen.history = screen.history[len(screen.history)-maxHistoryEntries:]
+		}
+		saveInputHistory(screen.historyFile, screen.history)
 	}
 	screen.historyAt = len(screen.history)
+	screen.historyDraft = ""
 }
 
 // recallBy walks up or down through what has been sent before and puts it in the
-// input box, and walking past the newest empties the box again.
+// input box, saving any unsent draft on the first Up press and restoring it when
+// walking back past the newest entry.
 func (screen *Screen) recallBy(places int) {
 	if len(screen.history) == 0 {
 		return
+	}
+	if screen.historyAt == len(screen.history) && places < 0 {
+		screen.historyDraft = screen.input.text()
 	}
 	screen.historyAt += places
 	if screen.historyAt < 0 {
@@ -251,7 +318,7 @@ func (screen *Screen) recallBy(places int) {
 	}
 	if screen.historyAt >= len(screen.history) {
 		screen.historyAt = len(screen.history)
-		screen.input.clear()
+		screen.input.setText(screen.historyDraft)
 		return
 	}
 	screen.input.setText(screen.history[screen.historyAt])
@@ -265,5 +332,14 @@ func (screen *Screen) pasted(text string) {
 	screen.quitArmed = false
 	text = strings.ReplaceAll(text, "\r\n", "\n")
 	text = strings.ReplaceAll(text, "\r", "\n")
+	if !screen.input.secret && !screen.askingWhyNot {
+		if images, remainder := extractDroppedImages(text); len(images) > 0 {
+			screen.attachImages(images)
+			if remainder != "" {
+				screen.input.insert(remainder)
+			}
+			return
+		}
+	}
 	screen.input.insert(text)
 }

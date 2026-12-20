@@ -33,7 +33,7 @@ func aNumberedRecord(lines int) string {
 // the blanks on the end taken off, which is where the overlay is drawn.
 func overlayOnTheFrame(screen *Screen) []string {
 	rows := strings.Split(plainText(screen.frame()), "\n")
-	between := rows[2 : len(rows)-2-len(screen.inputRows())]
+	between := rows[2 : 2+screen.shape().transcriptHeight]
 	drawn := make([]string, len(between))
 	for at, line := range between {
 		letters := []rune(line)

@@ -74,7 +74,7 @@ func pressWithShift(screen *Screen, which rune) {
 // the part that scrolls, with the paint out to the right-hand edge taken off.
 func transcriptOnTheFrame(screen *Screen) []string {
 	rows := strings.Split(plainText(screen.frame()), "\n")
-	return trimmedRight(rows[2 : len(rows)-2-len(screen.inputRows())])
+	return trimmedRight(rows[2 : 2+screen.shape().transcriptHeight])
 }
 
 // everyTranscriptRow is the whole transcript as rows, oldest first.

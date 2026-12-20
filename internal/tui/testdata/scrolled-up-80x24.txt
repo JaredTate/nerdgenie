@@ -1,24 +1,24 @@
  NERDGENIE · the open-source agent harness                            ● healthy 
  ────────────────────────────────────────────────────────────────────────────── 
- ▌ reply 5                                                                      
- ▌ is here                                                                      
  ▌ and done                                                                     
- ▌ reply 6                                                                      
- ▌ is here                                                                      
- ▌ and done                                                                     
- ▌ reply 7                                                                      
- ▌ is here                                                                      
- ▌ and done                                                                     
+                                                                                
  ▌ reply 8                                                                      
  ▌ is here                                                                      
  ▌ and done                                                                     
+                                                                                
  ▌ reply 9                                                                      
  ▌ is here                                                                      
  ▌ and done                                                                     
+                                                                                
  ▌ reply 10                                                                     
  ▌ is here                                                                      
  ▌ and done                                                                     
- ────────────────────────────────────────────────────────────────────────────── 
- › _                                                                            
-  ↵  send   ^J  newline   ^C  quit   tab  focus   ↵  expand   ^B  panel         
+                                                                                
+ ▌ reply 11                                                                     
+ ╭─ Message Nerd Genie ──────────────────────────── drag images here · /help ─╮ 
+ │                                                                            │ 
+ │  ›  ▍ Type a message, drag an image here, or press / for commands...       │ 
+ │                                                                            │ 
+ ╰────────────────────────────────────────────────────────────────────────────╯ 
+  ↵  send   ^J  newline   ↑↓  history   ^C  quit   tab  focus   ↵  expand       
  idle · ↑ older                                                                 

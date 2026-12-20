@@ -279,7 +279,7 @@ func openAIMessagesForMessage(message contract.Message, includeReasoning bool) [
 		if result.Picture != "" {
 			written = append(written, openAIMessage{Role: "user", Content: []openAIPart{
 				{Type: "text", Text: "the picture that came with " + result.Label + ":"},
-				{Type: "image_url", ImageURL: &openAIImageURL{URL: "data:image/png;base64," + result.Picture}},
+				{Type: "image_url", ImageURL: &openAIImageURL{URL: "data:" + pictureMediaType(result.Picture) + ";base64," + result.Picture}},
 			}})
 		}
 	}

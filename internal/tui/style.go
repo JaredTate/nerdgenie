@@ -32,9 +32,9 @@ var (
 	groundTone = tone{color: "#002352", basic: 4}
 	// textTone is the white every ordinary word is drawn in.
 	textTone = tone{color: "#FFFFFF", basic: 15}
-	// dimTone is the desaturated light blue the quiet parts of the frame are
+	// dimTone is the crisp light ice-blue the quiet parts of the frame are
 	// drawn in: the header, the rules, the status strip, and every label.
-	dimTone = tone{color: "#8FA9CC", basic: 7}
+	dimTone = tone{color: "#B0C7E4", basic: 7}
 	// accentTone is DigiByte's own blue, which draws the wordmark's GENIE, the
 	// rules of the checklist, the pointer beside the running task, and fills
 	// the pills, the buttons and the person's bubble.
@@ -48,10 +48,10 @@ var (
 	// of a warm cache, and of a test line that says every test passes.
 	doneTone = tone{color: "#3DDC84", basic: 10}
 	// cardTone is a navy a step deeper than the ground. It fills the flat
-	// cards the talk is drawn on, the tool pills, and the keycaps in the
-	// footer, so that each sits a little below the ground rather than inside
-	// a box. On a sixteen-colour terminal it is black, the one colour that
-	// reads as deeper than the ground's blue.
+	// cards the talk is drawn on, the composer box, the tool pills, and the
+	// keycaps in the footer, so that each sits a little below the ground rather
+	// than inside a box. On a sixteen-colour terminal it is black, the one
+	// colour that reads as deeper than the ground's blue.
 	cardTone = tone{color: "#011B40", basic: 0}
 	// warnTone is the amber of a measure that is getting high: a context past
 	// half full, a cache only partly warm.
@@ -62,7 +62,13 @@ var (
 	badTone = tone{color: "#FF5C5C", basic: 9}
 	// mutedTone is the quiet blue-grey of an empty meter cell, which is meant
 	// to recede behind the filled cells beside it.
-	mutedTone = tone{color: "#5C7BA6", basic: 8}
+	mutedTone = tone{color: "#6E8DB8", basic: 8}
+	// thinkOffTone is the muted cool gray of thinking switched off.
+	thinkOffTone = tone{color: "#9CA3AF", basic: 8}
+	// thinkLowTone is the bright cyan of low thinking effort.
+	thinkLowTone = tone{color: "#38D9F5", basic: 14}
+	// thinkXHighTone is the bright violet of extra-high thinking effort.
+	thinkXHighTone = tone{color: "#D58CFF", basic: 13}
 )
 
 // The escape codes that are not colours: bold letters, slanted letters, and the
@@ -204,6 +210,18 @@ const (
 	// stylePersonBar is the light blue on the card fill, which draws the bar
 	// down the left of the person's card.
 	stylePersonBar
+	// styleThinkOff is muted gray on the ground for thinking switched off.
+	styleThinkOff
+	// styleThinkLow is bold cyan on the ground for low thinking effort.
+	styleThinkLow
+	// styleThinkMedium is bold green on the ground for medium thinking effort.
+	styleThinkMedium
+	// styleThinkHigh is bold amber on the ground for high thinking effort.
+	styleThinkHigh
+	// styleThinkXHigh is bold violet on the ground for extra-high thinking effort.
+	styleThinkXHigh
+	// styleThinkMax is bold red on the ground for maximum thinking effort.
+	styleThinkMax
 )
 
 // theme turns a style into the escape codes that draw it. It answers one
@@ -337,6 +355,18 @@ func paintFor(chosen style) paint {
 		return paint{front: accentTextTone, back: groundTone}
 	case styleMeterOff:
 		return paint{front: mutedTone, back: groundTone}
+	case styleThinkOff:
+		return paint{front: thinkOffTone, back: groundTone}
+	case styleThinkLow:
+		return paint{front: thinkLowTone, back: groundTone, heavy: true}
+	case styleThinkMedium:
+		return paint{front: doneTone, back: groundTone, heavy: true}
+	case styleThinkHigh:
+		return paint{front: warnTone, back: groundTone, heavy: true}
+	case styleThinkXHigh:
+		return paint{front: thinkXHighTone, back: groundTone, heavy: true}
+	case styleThinkMax:
+		return paint{front: badTone, back: groundTone, heavy: true}
 	case styleCard, styleCardDim, styleKey, styleBar, stylePersonBar:
 		return cardPaintFor(chosen)
 	default:

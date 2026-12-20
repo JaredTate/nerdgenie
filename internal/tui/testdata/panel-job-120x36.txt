@@ -26,11 +26,11 @@
                                                                                             │                           
                                                                                             │                           
                                                                                             │                           
-                                                                                            │                           
-                                                                                            │                           
-                                                                                            │                           
  ▌ Where I stand: the tweet is up, drafting the blog piece next.                            │                           
- ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── 
- › _                                                                                                                    
-  ↵  send   ^J  newline   esc  stop   ^C  quit   tab  focus   ↵  expand   ^B  panel   ⇞⇟  scroll                        
+ ╭─ Message Nerd Genie ──────────────────────────────────────────────────────────────────── drag images here · /help ─╮ 
+ │                                                                                                                    │ 
+ │  ›  ▍ Type a message, drag an image here, or press / for commands...                                               │ 
+ │                                                                                                                    │ 
+ ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯ 
+  ↵  send   ^J  newline   ↑↓  history   esc  stop   ^C  quit   tab  focus   ↵  expand   ^B  panel   ⇞⇟  scroll          
  thinking · 86 rounds, 51 min left ▰▰▰▰                                                                                 

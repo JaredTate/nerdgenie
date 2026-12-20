@@ -1,8 +1,10 @@
 package loop
 
 import (
+	"bytes"
 	"encoding/base64"
 	"os"
+	"path/filepath"
 	"strings"
 
 	workingcontext "github.com/JaredTate/nerdgenie/internal/context"
@@ -129,4 +131,76 @@ func (running *run) keepTheNewestPictures() {
 // pictureOf is the picture of a tool's output, or nothing.
 func pictureOf(output contract.ToolOutput) string {
 	return output.Picture
+}
+
+// rememberUserMessage puts a user's message and any attached image files into
+// the model's conversation. When the model supports vision, valid PNG, JPEG,
+// GIF, or WebP files ride in the prompt's pictures tail; when it cannot see,
+// the model is told plainly that each attached picture is not shown.
+func (running *run) rememberUserMessage(message contract.Inbound) {
+	text := message.Text
+	if len(message.Attachments) == 0 {
+		running.remember(contract.Message{Role: contract.RoleUser, Text: text})
+		return
+	}
+	results := []contract.ToolResult{}
+	notes := []string{}
+	for _, rawPath := range message.Attachments {
+		if len(results) >= MaxPicturesShown {
+			break
+		}
+		path := filepath.Clean(strings.TrimSpace(rawPath))
+		encoded := readAttachedImageBase64(path)
+		if encoded == "" {
+			continue
+		}
+		name := filepath.Base(path)
+		if running.theLoop.options.Vision {
+			results = append(results, contract.ToolResult{Label: name, Picture: encoded})
+			notes = append(notes, "[attached image: "+name+" ("+path+")]")
+		} else {
+			notes = append(notes, "[attached image: "+name+" ("+path+") — "+ThePictureIsNotShown+"]")
+		}
+	}
+	if len(notes) > 0 {
+		if strings.TrimSpace(text) != "" {
+			text = text + "\n" + strings.Join(notes, "\n")
+		} else {
+			text = strings.Join(notes, "\n")
+		}
+	}
+	running.remember(contract.Message{Role: contract.RoleUser, Text: text, ToolResults: results})
+}
+
+// readAttachedImageBase64 reads an attached PNG, JPEG, GIF, or WebP image file
+// up to maxReattachedPictureBytes and returns its base64 encoding, or empty.
+func readAttachedImageBase64(path string) string {
+	if path == "" || !filepath.IsAbs(path) {
+		return ""
+	}
+	info, err := os.Stat(path)
+	if err != nil || info.IsDir() || info.Size() == 0 || info.Size() > maxReattachedPictureBytes {
+		return ""
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil || !hasImageHeader(raw) {
+		return ""
+	}
+	return base64.StdEncoding.EncodeToString(raw)
+}
+
+// hasImageHeader checks leading magic bytes for PNG, JPEG, GIF, or WebP.
+func hasImageHeader(raw []byte) bool {
+	switch {
+	case len(raw) >= 8 && bytes.HasPrefix(raw, []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'}):
+		return true
+	case len(raw) >= 3 && raw[0] == 0xff && raw[1] == 0xd8 && raw[2] == 0xff:
+		return true
+	case len(raw) >= 6 && (bytes.HasPrefix(raw, []byte("GIF87a")) || bytes.HasPrefix(raw, []byte("GIF89a"))):
+		return true
+	case len(raw) >= 12 && bytes.HasPrefix(raw, []byte("RIFF")) && bytes.Equal(raw[8:12], []byte("WEBP")):
+		return true
+	default:
+		return false
+	}
 }

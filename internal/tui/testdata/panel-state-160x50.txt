@@ -26,16 +26,13 @@
                                                                                                            │                                                    
                                                                                                            │ FAILURES ───────────────────────────────────────── 
                                                                                                            │ 2 failures                                         
-                                                                                                           │ F2 The build broke on the second run. Cause: a     
+   ▌ Post a tweet about the DigiByte anniversary. Use the product notes and keep it under 280 characters.  │ F2 The build broke on the second run. Cause: a     
                                                                                                            │ missing import in game.js that the first run did…  
-                                                                                                           │                                                    
+ ▌ Where I stand: the notes are read, drafting next.                                                       │                                                    
                                                                                                            │ ROUND ──────────────────────────────────────────── 
-   ▌ Post a tweet about the DigiByte anniversary. Use the product notes and keep it under 280 characters.  │ round 27 · 12m in                                  
-                                                                                                           │                                                    
- ▌ Where I stand: the notes are read, drafting next.                                                       │ 3 jobs waiting                                     
-   ✓  read memory/product.md · 2,100 characters   r3                                                       │                                                    
+   ✓  read memory/product.md · 2,100 characters   r3                                                       │ round 27 · 12m in                                  
    ✖  browser_click e9 "Delete account" · the call was refused: not on the allowed list   r4               │                                                    
-   ▶  browser_open x.com/compose/post                                                                      │                                                    
+   ▶  browser_open x.com/compose/post                                                                      │ 3 jobs waiting                                     
                                                                                                            │                                                    
  ┌ Ask me first ─────────────────────────────────────────────────────────────────────────────────────────┐ │                                                    
  │ browser_click e7 "Post"                                                                               │ │                                                    
@@ -44,7 +41,10 @@
  └───────────────────────────────────────────────────────────────────────────────────────────────────────┘ │                                                    
                                                                                                            │                                                    
    ▶  shell npm test                                                                                       │                                                    
- ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── 
- › _                                                                                                                                                            
+ ╭─ Message Nerd Genie ──────────────────────────────────────────────────────────────────────────────────────────────────────────── drag images here · /help ─╮ 
+ │                                                                                                                                                            │ 
+ │  ›  ▍                                                                                                                                                      │ 
+ │                                                                                                                                                            │ 
+ ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯ 
   a  approve   A  always   r  reject   tab  focus   ↵  expand   ^B  panel   ⇞⇟  scroll                                                                          
  thinking · 14 s · 212 tokens · 86 rounds, 51 min left ▰▰▰▰                                                                                                     

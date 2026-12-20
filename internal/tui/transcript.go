@@ -131,16 +131,11 @@ func (screen *Screen) newestRows(wanted int, wholeAtTheTop bool, focused int) ([
 	return gathered, owners
 }
 
-// blankBetween says whether two blocks want a blank line between them. A
-// person's message and a card each stand alone with air around them; the agent's
-// replies and its tool lines run together, because they are one turn.
+// blankBetween says whether two blocks want a blank line between them.
+// Consecutive tool pills stay compact together while every agent reply,
+// person message, and approval card gets clean breathing room.
 func blankBetween(above blockKind, below blockKind) bool {
-	return !(partOfATurn(above) && partOfATurn(below))
-}
-
-// partOfATurn says whether a block is part of what the agent did in one turn.
-func partOfATurn(kind blockKind) bool {
-	return kind == blockReply || kind == blockTool
+	return !(above == blockTool && below == blockTool)
 }
 
 // blockLinesAt draws the block at one place in the transcript, which is where

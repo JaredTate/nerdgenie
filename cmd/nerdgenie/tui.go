@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 
 	"github.com/JaredTate/nerdgenie/internal/config"
 	"github.com/JaredTate/nerdgenie/internal/contract"
@@ -38,6 +39,8 @@ func runTerminalScreen(arguments []string, output io.Writer, problems io.Writer)
 	err = tui.Run(tui.Options{
 		Dialer:      tui.NewUnixDialer(home),
 		Environment: os.Getenv,
+		HistoryFile: filepath.Join(home.RunFolder(), "input-history.json"),
+		Voice:       tui.NewLocalVoiceDriver(),
 		Output:      output,
 		Input:       os.Stdin,
 	})

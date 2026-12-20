@@ -60,6 +60,8 @@ type run struct {
 	// projectFolder is the folder the job's work order named, expanded, read
 	// once at the start from the job record; empty for a task with none.
 	projectFolder string
+	reviewSummary string
+	reviewAliases string
 	messages      []contract.Message
 	// keepThrough is how many messages stood at the end of the last round that
 	// made progress, or at the window's opening: a rewind cuts everything after
@@ -258,7 +260,7 @@ func (theLoop *Loop) newRun(ctx context.Context, task Task) (*run, error) {
 	if task.FromJob != nil {
 		jobID = task.FromJob.JobID
 	}
-	recent, err := recentFinishedWork(ctx, theLoop.options.Store, running.number, jobID)
+	recent, err := recentFinishedWork(ctx, theLoop.options.Store, theLoop.options.Memory, running.number, jobID)
 	if err != nil {
 		return nil, err
 	}
@@ -297,9 +299,9 @@ func (theLoop *Loop) newRun(ctx context.Context, task Task) (*run, error) {
 	// the same two messages the model was given. The question it answers goes
 	// between the two as the model's own words, so the model reads question
 	// then answer; it is already in the log, under the run that asked it.
-	if task.Answer.Text != "" {
+	if task.Answer.Text != "" || len(task.Answer.Attachments) > 0 {
 		running.remember(contract.Message{Role: contract.RoleAssistant, Text: task.Question})
-		running.remember(contract.Message{Role: contract.RoleUser, Text: task.Answer.Text})
+		running.rememberUserMessage(task.Answer)
 		if err := theLoop.logEvent(ctx, running.number, contract.EventMessage, task.Answer); err != nil {
 			return nil, err
 		}

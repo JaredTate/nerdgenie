@@ -23,22 +23,26 @@ func themeFor(settings map[string]string) theme {
 var everyPaintedStyle = []style{
 	styleNormal, styleDim, styleAccent, styleBrand, styleDone, styleBold, styleItalic, styleChip,
 	styleCard, styleCardDim, styleWarn, styleBad, styleKey, styleMeterOn, styleMeterOff, styleBar, stylePersonBar,
+	styleThinkOff, styleThinkLow, styleThinkMedium, styleThinkHigh, styleThinkXHigh, styleThinkMax,
 }
 
 // theDigiBytePalette is the colours the screen is allowed, as the brief writes
 // them: the five DigiByte colours with the one lighter tint of the accent that
-// is allowed for small text, and the four the second look added, the deeper
-// navy of a card, the amber of a warning, the red of a failure, and the muted
-// blue of an empty meter cell. Nothing else may be written as a colour
-// anywhere in the package.
+// is allowed for small text, the four the second look added, and the three
+// thinking-level tones (muted gray, cyan, violet). Nothing else may be written
+// as a colour anywhere in the package.
 var theDigiBytePalette = []string{
-	"#002352", "#FFFFFF", "#0066CC", "#4DA3FF", "#8FA9CC", "#3DDC84",
-	"#011B40", "#FFB020", "#FF5C5C", "#5C7BA6",
+	"#002352", "#FFFFFF", "#0066CC", "#4DA3FF", "#B0C7E4", "#3DDC84",
+	"#011B40", "#FFB020", "#FF5C5C", "#6E8DB8",
+	"#9CA3AF", "#38D9F5", "#D58CFF",
 }
 
 // everyTone is every colour of the palette by its name, so that a test can
 // walk them.
-var everyTone = []tone{groundTone, textTone, dimTone, accentTone, accentTextTone, doneTone, cardTone, warnTone, badTone, mutedTone}
+var everyTone = []tone{
+	groundTone, textTone, dimTone, accentTone, accentTextTone, doneTone, cardTone, warnTone, badTone, mutedTone,
+	thinkOffTone, thinkLowTone, thinkXHighTone,
+}
 
 // shapeOnlyStyles are the styles that draw shapes and never words: the brand
 // blue of the block wordmark, the checklist's rules and the pointer; the empty
@@ -115,7 +119,7 @@ func TestEveryStyleHasEnoughContrastToRead(t *testing.T) {
 func TestTheSecondLooksTonesStillReadOnALesserTerminal(t *testing.T) {
 	for name, depth := range map[string]colorDepth{"sixteen colours": depthSixteen, "two hundred and fifty-six colours": depth256} {
 		ground := backgroundOf(groundTone, depth)
-		for _, one := range []tone{cardTone, warnTone, badTone, mutedTone} {
+		for _, one := range []tone{cardTone, warnTone, badTone, mutedTone, thinkOffTone, thinkLowTone, thinkXHighTone} {
 			if painted := backgroundOf(one, depth); painted == ground {
 				t.Errorf("on %s the colour %s is painted %q, the same as the ground, so nothing drawn in it can be seen", name, one.color, painted)
 			}
@@ -219,6 +223,12 @@ func TestEachStyleDrawsTheColourItIsNamedFor(t *testing.T) {
 		{styleMeterOff, mutedTone, "an empty meter cell is muted"},
 		{styleBar, accentTone, "the agent's bar is DigiByte's own blue"},
 		{stylePersonBar, accentTextTone, "the person's bar is the light blue"},
+		{styleThinkOff, thinkOffTone, "thinking off is muted gray"},
+		{styleThinkLow, thinkLowTone, "low thinking is cyan"},
+		{styleThinkMedium, doneTone, "medium thinking is green"},
+		{styleThinkHigh, warnTone, "high thinking is amber"},
+		{styleThinkXHigh, thinkXHighTone, "extra-high thinking is violet"},
+		{styleThinkMax, badTone, "max thinking is red"},
 	} {
 		if painted := colors.wrap(one.chosen, "text"); !strings.HasPrefix(painted, foregroundOf(one.front, depthTruecolor)) {
 			t.Errorf("the style %d draws %q, and %s", one.chosen, painted, one.saying)
@@ -301,14 +311,17 @@ func TestEveryPaletteColourReadsBackAsTheRedGreenAndBlueItWasWritten(t *testing.
 	}{
 		{groundTone, [3]int{0, 35, 82}},
 		{textTone, [3]int{255, 255, 255}},
-		{dimTone, [3]int{143, 169, 204}},
+		{dimTone, [3]int{176, 199, 228}},
 		{accentTone, [3]int{0, 102, 204}},
 		{accentTextTone, [3]int{77, 163, 255}},
 		{doneTone, [3]int{61, 220, 132}},
 		{cardTone, [3]int{1, 27, 64}},
 		{warnTone, [3]int{255, 176, 32}},
 		{badTone, [3]int{255, 92, 92}},
-		{mutedTone, [3]int{92, 123, 166}},
+		{mutedTone, [3]int{110, 141, 184}},
+		{thinkOffTone, [3]int{156, 163, 175}},
+		{thinkLowTone, [3]int{56, 217, 245}},
+		{thinkXHighTone, [3]int{213, 140, 255}},
 	} {
 		red, green, blue := one.named.redGreenBlue()
 		if [3]int{red, green, blue} != one.wanted {

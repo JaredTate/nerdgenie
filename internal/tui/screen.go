@@ -51,6 +51,11 @@ type Options struct {
 	// Width and Height are the size to draw the first frame at, before the
 	// terminal has said how big it really is.
 	Width, Height int
+	// HistoryFile is the optional JSON file where typed prompts persist across
+	// terminal restarts so Up arrow recalls earlier messages immediately.
+	HistoryFile string
+	// Voice supplies optional local microphone capture and speech-to-text.
+	Voice VoiceDriver
 	// Output is where the frame is written, which is the terminal itself.
 	Output io.Writer
 	// Input is where key presses are read from, which is the terminal itself.
@@ -107,6 +112,8 @@ type Screen struct {
 	modelAlias   string
 	// modelFile is the model file the daemon loaded, shown after the alias.
 	modelFile string
+	// thinkLevel is the active thinking level for the model in use, or empty.
+	thinkLevel contract.Think
 	// promptSpeed and outputSpeed are the last call's rates in tokens a
 	// second, as the program sent them, or empty.
 	promptSpeed string
@@ -170,11 +177,19 @@ type Screen struct {
 	streaming  bool
 
 	input        editor
+	attachments  []string
 	secretID     string
 	secretPrompt string
 	askingWhyNot bool
+	historyFile  string
 	history      []string
 	historyAt    int
+	historyDraft string
+
+	voice        VoiceDriver
+	voiceMode    voiceState
+	voiceCapture VoiceCapture
+	voiceStarted time.Time
 
 	commands    []contract.Command
 	paletteOpen bool
@@ -200,6 +215,7 @@ func New(options Options) *Screen {
 	if reading == nil {
 		reading = clock.System()
 	}
+	loadedHistory := loadInputHistory(options.HistoryFile)
 	screen := &Screen{
 		clock:        reading,
 		colors:       newTheme(environment),
@@ -212,6 +228,10 @@ func New(options Options) *Screen {
 		state:        stateConnecting,
 		commands:     options.Commands,
 		focusAt:      noFocus,
+		historyFile:  options.HistoryFile,
+		history:      loadedHistory,
+		historyAt:    len(loadedHistory),
+		voice:        options.Voice,
 	}
 	if options.Dialer != nil {
 		screen.client = NewClient(options.Dialer, reading)
@@ -249,6 +269,7 @@ func (screen *Screen) listen() tea.Cmd {
 // Close ends the link to the running program. Bubble Tea has no place to do
 // this, so whoever started the screen does it when the program is over.
 func (screen *Screen) Close() {
+	screen.cancelVoice()
 	if screen.client != nil {
 		screen.client.Close()
 	}
@@ -303,7 +324,10 @@ func (screen *Screen) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.MouseWheelMsg:
 		screen.wheeled(typed)
 	case tea.MouseClickMsg:
-		screen.clicked(typed)
+		return screen, screen.clicked(typed)
+	case voiceTranscriptMessage:
+		screen.applyVoiceTranscript(typed)
+		return screen, nil
 	case tickMessage:
 		screen.beat(typed.at)
 		return screen, screen.nextTick()
@@ -343,7 +367,9 @@ func (screen *Screen) frame() string {
 	rows := []string{screen.headerRow(), screen.ruleRow()}
 	rows = append(rows, screen.besideThePanel(middle)...)
 	screen.drawTheFocusedPanelRow(rows, middle, focus)
-	rows = append(rows, screen.ruleRow())
+	if !screen.usesFramedComposer() {
+		rows = append(rows, screen.composerRuleRow())
+	}
 	rows = append(rows, shape.input...)
 	rows = append(rows, screen.statusRow())
 	for at, drawn := range rows {
@@ -371,7 +397,11 @@ type frameShape struct {
 // of the rest, and the transcript has what is left.
 func (screen *Screen) shape() frameShape {
 	input := screen.inputRows()
-	spare := screen.height - 4 - len(input)
+	chrome := 4
+	if screen.usesFramedComposer() {
+		chrome = 3
+	}
+	spare := screen.height - chrome - len(input)
 	for spare < 0 && len(input) > 1 {
 		input = input[1:]
 		spare++
@@ -383,6 +413,19 @@ func (screen *Screen) shape() frameShape {
 	return frameShape{input: input, palette: palette, transcriptHeight: spare - len(palette)}
 }
 
+// composerRuleRow draws the bright accent rule directly above the composer
+// card so the typing zone stands out clearly from the transcript above it.
+func (screen *Screen) composerRuleRow() string {
+	line := row{}
+	line.blanks(marginColumns)
+	chosen := styleAccent
+	if screen.focusedCard() != nil {
+		chosen = styleDim
+	}
+	line.add(chosen, strings.Repeat(string(ruleGlyph), max(screen.width-2*marginColumns, 1)))
+	return line.render(screen.colors)
+}
+
 // paintToTheEdge fills the rest of a row out to the right-hand edge of the
 // terminal, so that the ground the frame is drawn on runs the whole width of
 // every row and there are no unpainted gaps down the right-hand side.
@@ -390,10 +433,13 @@ func (screen *Screen) paintToTheEdge(drawn string) string {
 	return screen.paintTo(drawn, screen.width)
 }
 
-// paintTo fills a row out to a number of columns with the ground, which is what
-// puts the side panel at the same column on every row however short the row
-// beside it is.
+// paintTo fills a row out to a number of columns with the ground, clipping any
+// overflow first so a wide transcript row can never shove the side panel past
+// the terminal's right edge.
 func (screen *Screen) paintTo(drawn string, columns int) string {
+	if displayWidth(drawn) > columns {
+		drawn = clipANSI(drawn, columns)
+	}
 	gap := columns - displayWidth(drawn)
 	if gap <= 0 {
 		return drawn

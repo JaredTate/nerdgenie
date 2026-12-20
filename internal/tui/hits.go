@@ -74,14 +74,19 @@ func (screen *Screen) hits() hitMap {
 }
 
 // clicked takes one press of a mouse button on the frame. Only the left button
-// does anything, and only on a pill or a panel row; a click anywhere else is
-// nothing, and a click is activity, so it disarms a half-pressed quit.
-func (screen *Screen) clicked(press tea.MouseClickMsg) {
+// does anything: first checking the clickable voice button on the composer, and
+// then pills and side-panel rows. A click is activity, so it disarms quit.
+func (screen *Screen) clicked(press tea.MouseClickMsg) tea.Cmd {
 	if press.Button != tea.MouseLeft {
-		return
+		return nil
 	}
 	screen.quitArmed = false
+	if rowAt, startCol, endCol, visible := screen.voiceButtonBounds(); visible &&
+		press.Y == rowAt && press.X >= startCol && press.X < endCol {
+		return screen.toggleVoice()
+	}
 	screen.clickedOn(screen.hits().at(press.X, press.Y))
+	return nil
 }
 
 // clickedOn does what a click on one thing does: a pill is toggled, and a

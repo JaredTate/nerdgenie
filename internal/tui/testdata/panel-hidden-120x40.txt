@@ -26,15 +26,15 @@
                                                                                                                         
                                                                                                                         
                                                                                                                         
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
                 ▌ Post a tweet about the DigiByte anniversary. Use the product notes and keep it under 280 characters.  
                                                                                                                         
    ✓  shell npm test · tests: all passing   r27                                                                         
+                                                                                                                        
  ▌ The tests pass, so the draft is ready to post.                                                                       
- ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── 
- › _                                                                                                                    
-  ↵  send   ^J  newline   esc  stop   ^C  quit   tab  focus   ↵  expand   ^B  panel   ⇞⇟  scroll                        
+ ╭─ Message Nerd Genie ──────────────────────────────────────────────────────────────────── drag images here · /help ─╮ 
+ │                                                                                                                    │ 
+ │  ›  ▍ Type a message, drag an image here, or press / for commands...                                               │ 
+ │                                                                                                                    │ 
+ ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯ 
+  ↵  send   ^J  newline   ↑↓  history   esc  stop   ^C  quit   tab  focus   ↵  expand   ^B  panel   ⇞⇟  scroll          
  thinking · 86 rounds, 51 min left ▰▰▰▰                                                                                 

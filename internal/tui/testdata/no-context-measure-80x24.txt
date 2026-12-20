@@ -1,7 +1,5 @@
  NERDGENIE · local · 6.1k in 0.4k out · $0.04                         ● healthy 
  ────────────────────────────────────────────────────────────────────────────── 
-                                                                                
-                                                                                
             █   █ █████ ████  ████    █████ █████ █   █ █████ █████             
             ██  █ █     █   █ █   █   █     █     ██  █   █   █                 
             █ █ █ ████  ████  █   █   █  ██ ████  █ █ █   █   ████              
@@ -17,8 +15,10 @@
       /help            to see every command                                     
       /status          to see the model, the cost, the jobs and the health      
                                                                                 
-                                                                                
- ────────────────────────────────────────────────────────────────────────────── 
- › _                                                                            
-  ↵  send   ^J  newline   ^C  quit   tab  focus   ↵  expand   ^B  panel         
+ ╭─ Message Nerd Genie ──────────────────────────── drag images here · /help ─╮ 
+ │                                                                            │ 
+ │  ›  ▍ Type a message, drag an image here, or press / for commands...       │ 
+ │                                                                            │ 
+ ╰────────────────────────────────────────────────────────────────────────────╯ 
+  ↵  send   ^J  newline   ↑↓  history   ^C  quit   tab  focus   ↵  expand       
  idle                                                                           

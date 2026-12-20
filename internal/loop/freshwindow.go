@@ -24,7 +24,7 @@ func (running *run) openTheWindow(ctx context.Context, task Task) {
 	if !running.rethinkOnPickUp(ctx) {
 		running.rememberTheOrientation(ctx, task.ResumeID != "")
 	}
-	running.remember(contract.Message{Role: contract.RoleUser, Text: task.Message.Text})
+	running.rememberUserMessage(task.Message)
 	running.keepThrough = len(running.messages)
 }
 
@@ -72,7 +72,7 @@ func (running *run) reopenTheWindowIfFull(ctx context.Context) error {
 	running.messages = nil
 	running.rememberTheOrientation(ctx, true)
 	running.remember(contract.Message{Role: contract.RoleUser, Text: TheFreshWindowLine})
-	running.remember(contract.Message{Role: contract.RoleUser, Text: running.task.Message.Text})
+	running.rememberUserMessage(running.task.Message)
 	running.keepThrough = len(running.messages)
 	return running.theLoop.logEvent(ctx, running.taskID(), contract.EventRecordChange, struct {
 		Marker       string `json:"marker"`

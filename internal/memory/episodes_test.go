@@ -230,8 +230,8 @@ func sampleFlightSimEpisode(base time.Time) contract.Episode {
 		Ask:           "Build Flight Simulator V2 with Cessna 172",
 		Summary:       "Built three-dimensional flight sim",
 		Aliases:       "cessna 172, flight sim, aircraft",
-		ProjectFolder: "/home/jared/Desktop/Flight Simulator",
-		Files:         []string{"/home/jared/Desktop/Flight Simulator/src/aircraft.js", "/home/jared/Desktop/Flight Simulator/src/aircraft.js"},
+		ProjectFolder: "/home/user/Desktop/Flight Simulator",
+		Files:         []string{"/home/user/Desktop/Flight Simulator/src/aircraft.js", "/home/user/Desktop/Flight Simulator/src/aircraft.js"},
 		Ports:         []string{"http://localhost:8092", "http://localhost:8092"},
 		ReplyExcerpt:  "Running live on http://localhost:8092/",
 		Substantive:   true, StartedAt: base, EndedAt: base.Add(2 * time.Hour),
@@ -247,13 +247,13 @@ func seedTwoDatedProjects(t *testing.T, now time.Time) *Memory {
 		{
 			ID: "j1", Kind: "job", Status: "done", Ask: "Build Solar Telemetry Dashboard",
 			Summary: "Created live solar dashboard", Aliases: "photovoltaic, inverter, solar",
-			ProjectFolder: "/home/jared/Projects/SolarDash", Ports: []string{"http://localhost:8085"},
+			ProjectFolder: "/home/user/Projects/SolarDash", Ports: []string{"http://localhost:8085"},
 			Substantive: true, EndedAt: now.AddDate(0, -2, 0),
 		},
 		{
 			ID: "j2", Kind: "job", Status: "done", Ask: "Build Flight Simulator V2",
 			Summary: "Cessna 172 flight sim on local port", Aliases: "cessna, runway, cockpit",
-			ProjectFolder: "/home/jared/Desktop/Flight Simulator", Ports: []string{"http://localhost:8092"},
+			ProjectFolder: "/home/user/Desktop/Flight Simulator", Ports: []string{"http://localhost:8092"},
 			Substantive: true, EndedAt: now.Add(-20 * time.Hour),
 		},
 	} {

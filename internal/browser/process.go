@@ -70,7 +70,7 @@ const headlessFlag = "--headless"
 
 // chromeFlag is how the worker is told which Chrome to start. Without it the
 // worker starts the first google-chrome on its PATH by name, which on
-// jared-rosie on 7 September 2026 was a wrapper script forcing headless, so
+// the Linux test box on 7 September 2026 was a wrapper script forcing headless, so
 // the window the design promises never existed.
 const chromeFlag = "--chrome"
 

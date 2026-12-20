@@ -34,6 +34,7 @@ EX_PROMPT_4_SOLAR_SYSTEM.md
 EX_PROMPT_5_INTERACTIVE_EARTH.md
 EX_PROMPT_6_TOWER_DEFENSE.md
 EX_PROMPT_7_FLIGHT_SIM.md
+EX_PROMPT_8_FLIGHT_SIM_V2.md
 INSTALL.md
 LICENSE
 Makefile
@@ -222,6 +223,7 @@ docs/html/build.ts
 docs/html/flight-sim-v2-eval-2026-12.html
 docs/html/flight-sim-v3-eval-2026-12.html
 docs/html/harness-v2.html
+docs/html/nerdgenie-memory-plan.html
 docs/html/nerdgenie-plan.html
 docs/html/nerdgenie.html
 docs/html/qwen4-browser-harness-plan-2026-12.html
@@ -462,6 +464,7 @@ internal/context/standingorder_test.go
 internal/context/testdata/prompt-200k.txt
 internal/context/testdata/prompt-24k.txt
 internal/context/testdata/prompt-standing-order.txt
+internal/context/truncate.go
 internal/context/window.go
 internal/context/window_test.go
 internal/contract/browser.go
@@ -534,6 +537,7 @@ internal/desktop/wiring_test.go
 internal/job/bounds_test.go
 internal/job/broken_test.go
 internal/job/claims.go
+internal/job/clearputdown_test.go
 internal/job/command.go
 internal/job/command_test.go
 internal/job/control.go
@@ -605,6 +609,7 @@ internal/lint/testdata/identifiername/doc.go
 internal/lint/testdata/packagedoc/bad.go
 internal/log/append.go
 internal/log/append_test.go
+internal/log/bounded_test.go
 internal/log/cap_test.go
 internal/log/damaged_test.go
 internal/log/doc.go
@@ -656,6 +661,7 @@ internal/loop/expect_test.go
 internal/loop/finishnudge_test.go
 internal/loop/firstline.go
 internal/loop/firstline_test.go
+internal/loop/flightsim_amnesia_test.go
 internal/loop/fortystep_test.go
 internal/loop/freshwindow.go
 internal/loop/freshwindow_test.go
@@ -743,6 +749,8 @@ internal/loop/putdown.go
 internal/loop/quality_hardening_test.go
 internal/loop/question_test.go
 internal/loop/realtools_test.go
+internal/loop/receipt.go
+internal/loop/receipt_test.go
 internal/loop/recentwork.go
 internal/loop/recentwork_test.go
 internal/loop/recorddefaults_test.go
@@ -814,6 +822,7 @@ internal/loop/toolline.go
 internal/loop/toolline_test.go
 internal/loop/turn_test.go
 internal/loop/unattended_test.go
+internal/loop/userpicture_test.go
 internal/loop/visualcritic.go
 internal/loop/visualcritic_test.go
 internal/loop/window.go
@@ -835,6 +844,8 @@ internal/memory/command.go
 internal/memory/command_test.go
 internal/memory/contract_test.go
 internal/memory/doc.go
+internal/memory/episodes.go
+internal/memory/episodes_test.go
 internal/memory/facts.go
 internal/memory/files.go
 internal/memory/fuzz_test.go
@@ -848,6 +859,7 @@ internal/memory/memory_test.go
 internal/memory/pages_test.go
 internal/memory/reads_test.go
 internal/memory/rebuild.go
+internal/memory/richsearch.go
 internal/memory/robustness_test.go
 internal/memory/runner_test.go
 internal/memory/save.go
@@ -940,6 +952,8 @@ internal/provider/openaiwire.go
 internal/provider/options.go
 internal/provider/outputcap_test.go
 internal/provider/parts_test.go
+internal/provider/picture.go
+internal/provider/picture_test.go
 internal/provider/props.go
 internal/provider/props_test.go
 internal/provider/qwen4_test.go
@@ -1432,9 +1446,12 @@ internal/tool/loose/shapes_test.go
 internal/tool/loose/text.go
 internal/tool/memory/bounds_test.go
 internal/tool/memory/doc.go
+internal/tool/memory/forgiving_test.go
 internal/tool/memory/memory.go
 internal/tool/memory/memory_test.go
 internal/tool/memory/testdata/a_search.txt
+internal/tool/memory/when.go
+internal/tool/memory/when_test.go
 internal/tool/more_test.go
 internal/tool/openroots_test.go
 internal/tool/pinnedbounds_test.go
@@ -1556,6 +1573,8 @@ internal/tool/write/write.go
 internal/tool/write/write_test.go
 internal/tui/answer.go
 internal/tui/approval_test.go
+internal/tui/attachments.go
+internal/tui/attachments_test.go
 internal/tui/behaviour_test.go
 internal/tui/bubble.go
 internal/tui/card.go
@@ -1564,6 +1583,7 @@ internal/tui/checklist_test.go
 internal/tui/clear_test.go
 internal/tui/client.go
 internal/tui/client_test.go
+internal/tui/composer_test.go
 internal/tui/context_test.go
 internal/tui/doc.go
 internal/tui/envelope.go
@@ -1581,6 +1601,7 @@ internal/tui/geometry.go
 internal/tui/ground_test.go
 internal/tui/header.go
 internal/tui/hint_test.go
+internal/tui/history.go
 internal/tui/hits.go
 internal/tui/hits_test.go
 internal/tui/inlinecode_test.go
@@ -1666,11 +1687,15 @@ internal/tui/testdata/themed-panel-state-120x40.txt
 internal/tui/testdata/themed-panel-state-160x50.txt
 internal/tui/testdata/themed-panel-state-80x24.txt
 internal/tui/theme_test.go
+internal/tui/think.go
+internal/tui/think_test.go
 internal/tui/timing_test.go
 internal/tui/transcript.go
 internal/tui/typing_test.go
 internal/tui/unixsocket.go
 internal/tui/unixsocket_test.go
+internal/tui/voice.go
+internal/tui/voice_test.go
 internal/tui/welcome.go
 internal/tui/welcome_test.go
 internal/update/bounds_test.go
@@ -1824,6 +1849,7 @@ test/functional/livefixture_test.go
 test/functional/livehome_test.go
 test/functional/livetask_test.go
 test/functional/loop_test.go
+test/functional/memory_continuity_test.go
 test/functional/midturnjob_test.go
 test/functional/network_test.go
 test/functional/nightly_test.go

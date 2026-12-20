@@ -1,7 +1,7 @@
 <!-- TETRIS_PROMPT_V2.md: the Tater Tots Tetris ask written as a work order, the
      shape PROMPT_TEMPLATE_GUIDE.md explains. It says everything TETRIS_TEST_PROMPT.md
      says, in the order the harness reads. The runners replace <WORK> with the folder
-     the game goes in, such as /home/jared/Desktop. -->
+     the game goes in, such as /home/user/Desktop. -->
 
 # Tater Tots Tetris
 

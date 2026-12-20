@@ -302,4 +302,4 @@ Reliability, in numbers: of 32 tasks, 26 ended done, 2 failed (task 10 on the re
 - **Idle time**: gaps over 15 minutes (three) are excluded; gaps of 4-256 s before the person's messages are counted in the following round's wall time, which inflates a few rounds (e.g. task 24 rounds 141 and 164) by that much.
 - **Runreport's numbers** differ from these where a task has copied checkpoints: it counts the closing and resume checkpoints as rounds and adds their cost line again (4.6% of tokens in for task 11).
 
-Report: `/tmp/claude-1000/-home-jared/09f06b9f-a0be-401c-831d-adb99bc858bb/scratchpad/analysis/behaviour.md`
+Report: `/tmp/claude-1000/-home-user/09f06b9f-a0be-401c-831d-adb99bc858bb/scratchpad/analysis/behaviour.md`

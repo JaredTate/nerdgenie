@@ -37,7 +37,7 @@ func realMemoryTool(t *testing.T, now time.Time) *memory.Tool {
 	t.Cleanup(func() { _ = mem.Close() })
 	if err := mem.UpsertEpisode(ctx, contract.Episode{
 		ID: "j2", Kind: "job", Status: "done", Ask: "Build Flight Simulator V2",
-		ProjectFolder: "/home/jared/Desktop/Flight Simulator",
+		ProjectFolder: "/home/user/Desktop/Flight Simulator",
 		Ports:         []string{"http://localhost:8092"}, Substantive: true,
 		EndedAt: now.Add(-20 * time.Hour),
 	}); err != nil {

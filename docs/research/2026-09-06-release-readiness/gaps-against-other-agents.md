@@ -219,4 +219,4 @@ Nerd Genie is one static Go binary plus two Node workers (browser and desktop) t
 
 Right after the release, in this order: Telegram (G5, 3 to 4 days), `run --json` (G15, 0.5), `@file` attachments on the screen (G12, 1), `/cost` with per-task totals (G3, 0.5). Not planned unless someone asks: MCP, hooks, voice, named sessions, per-project settings, a `.deb`, the shared `SKILL.md` format, profiles beyond `NERDGENIE_HOME`.
 
-Report: `/tmp/claude-1000/-home-jared/09f06b9f-a0be-401c-831d-adb99bc858bb/scratchpad/testreport/gaps.md`
+Report: `/tmp/claude-1000/-home-user/09f06b9f-a0be-401c-831d-adb99bc858bb/scratchpad/testreport/gaps.md`

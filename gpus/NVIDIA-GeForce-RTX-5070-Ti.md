@@ -19,7 +19,7 @@ with vision on, the model fitting in **15.79 GiB of the card's 15.92 GiB**.
 
 | part | value |
 |---|---|
-| Host | `jared-rosie` |
+| Host | Linux workstation |
 | GPUs | **2× NVIDIA GeForce RTX 5070 Ti** (Blackwell), 16 GB each |
 | VRAM per card | 16,303 MiB (15.92 GiB) |
 | Card roles | **GPU0/CUDA0 runs the model** (busy); GPU1/CUDA1 is free (second agent, or headroom) |

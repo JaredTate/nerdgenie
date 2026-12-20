@@ -182,7 +182,7 @@ func TestTheDoctorFindsAChromiumWhereThereIsNoChrome(t *testing.T) {
 	}
 }
 
-// TestTheDoctorWarnsWhenTheOnlyChromeIsAScriptThatForcesHeadless is jared-rosie
+// TestTheDoctorWarnsWhenTheOnlyChromeIsAScriptThatForcesHeadless is the Linux test box
 // on 7 September 2026: the first google-chrome on the PATH was a wrapper script
 // from another project forcing --headless=new, every Chrome the agent started
 // had no window, and the doctor reported the wrapper as fine.

@@ -112,7 +112,7 @@ func (driver *LocalVoiceDriver) Transcribe(ctx context.Context, wavPath string) 
 	)
 	output, err := command.Output()
 	if err != nil {
-		return "", fmt.Errorf("voice transcription failed: %w", err)
+		return "", fmt.Errorf("voice transcription failed; check whisper-cli and model path: %w", err)
 	}
 	return cleanWhisperTranscript(string(output)), nil
 }

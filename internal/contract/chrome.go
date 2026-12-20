@@ -36,7 +36,7 @@ const chromeInstallAdvice = "install Google Chrome or Chromium"
 // forcing headless. Such a script, one that begins "#!" and whose text holds
 // "--headless", is passed over and named in passedOver, because a Chrome with
 // no window is no use to an agent that promises the person a window on the
-// screen, and it was every Chrome the agent started on jared-rosie on 7
+// screen, and it was every Chrome the agent started on the Linux test box on 7
 // September 2026. Every folder on the PATH is looked in for each name, not
 // only the first that answers, because on that machine the launchers in
 // /usr/local/bin hid the real google-chrome-stable in /usr/bin behind them.

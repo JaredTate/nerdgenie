@@ -10,7 +10,7 @@ import (
 )
 
 // headlessLauncher is the wrapper script found at /usr/local/bin/google-chrome
-// on jared-rosie on 7 September 2026, which started every Chrome with no window.
+// on the Linux test box on 7 September 2026, which started every Chrome with no window.
 const headlessLauncher = "#!/bin/sh\nexec nice -n 15 taskset -c 0-15 /usr/bin/google-chrome-stable --headless=new --disable-gpu --disable-gpu-compositing \"$@\"\n"
 
 // writeProgram puts one executable file with that text into the folder and
@@ -79,7 +79,7 @@ func TestFindChromeNamesEveryCandidateWhenNoneIsLeft(t *testing.T) {
 	}
 }
 
-// TestFindChromeLooksPastALauncherToTheSameNameLaterOnThePath: on jared-rosie
+// TestFindChromeLooksPastALauncherToTheSameNameLaterOnThePath: on the Linux test box
 // on 7 September 2026 both google-chrome and google-chrome-stable in
 // /usr/local/bin were launcher scripts forcing headless, and the real
 // google-chrome-stable sat behind them in /usr/bin. Asking the PATH for the

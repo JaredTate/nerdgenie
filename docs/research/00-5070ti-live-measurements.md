@@ -13,7 +13,7 @@ Node: /usr/bin/node v24.14.1 (system) plus nvm v24.18.0 and v24.19.0 — three N
 | Thing | Size | Files | Notes |
 |---|---|---|---|
 | OpenClaw npm package (~/.local/lib/node_modules/openclaw) | 898 MB | 35,979 | node_modules 672 MB (290 top-level pkgs + 48 scoped), dist 213 MB |
-| OpenClaw state (~/.openclaw) | 5.7 GB | 52,583 | agents/ 3.8 GB, hr-infra-chrome/ 618 MB (Chrome profile), browser/ 358 MB, npm/ 355 MB (plugin runtime deps), memory/ 172 MB (main.sqlite.migrated), plugins/ 116 MB, media/ 107 MB, workspace/ 83 MB, state/ 38 MB (openclaw.sqlite 34 MB), cache 28 MB, archive 25 MB, session-sqlite-migration-runs 9.9 MB, logs 6.4 MB, backups 2.6 MB |
+| OpenClaw state (~/.openclaw) | 5.7 GB | 52,583 | agents/ 3.8 GB, chrome-profile/ 618 MB (Chrome profile), browser/ 358 MB, npm/ 355 MB (plugin runtime deps), memory/ 172 MB (main.sqlite.migrated), plugins/ 116 MB, media/ 107 MB, workspace/ 83 MB, state/ 38 MB (openclaw.sqlite 34 MB), cache 28 MB, archive 25 MB, session-sqlite-migration-runs 9.9 MB, logs 6.4 MB, backups 2.6 MB |
 | OpenClaw extras | — | — | ~/.openclaw-openclaw/plugin-runtime-deps/openclaw-2026.4.26-…, ~/.openclaw-cleanup-backup, ~/.config/openclaw/chrome-openclaw, ~/.config/google-chrome/openclaw + OpenClaw profiles, ~/.ollama/backup/openclaw — leftovers from prior versions |
 | Hermes home (~/.hermes) | 1.8 GB | 61,027 | hermes-agent/ 1.4 GB (repo + venv 678 MB with 247 site-packages entries), node/ 204 MB (bundled Node for TUI), bin/ 79 MB, lsp/ 71 MB, state.db 63 MB, skills/ 6.6 MB (15 skills), memories 4, logs 4.1 MB |
 | OpenCode (~/.opencode + ~/.local/share/opencode + ~/.config/opencode) | 238 MB + 130 MB + 63 MB | 3,652 + 266 + 3,652 | — |
@@ -31,10 +31,9 @@ Node: /usr/bin/node v24.14.1 (system) plus nvm v24.18.0 and v24.19.0 — three N
 
 ## Config facts (keys only, no secrets read)
 - OpenClaw channels enabled: signal only. Primary model: openai/gpt-5.6-sol, no fallbacks.
-- Hermes: dashboard "Alison" on 127.0.0.1:9119 via systemd user unit hermes-dashboard.service.
+- Hermes: local dashboard on 127.0.0.1:9119 via systemd user unit hermes-dashboard.service.
 - systemd user units: hermes-dashboard.service (active), openclaw-gateway.service (active).
-- Docker: 10 Supabase containers for homerecon (unrelated to agents).
+- Docker: local containers (unrelated to agents).
 
 ## Other hosts
-- the development machine, shotrecon: SSH refused for users jared/jt/JaredTate/pi (publickey). Not measured.
-- chateautater (Pi 5 "The 7900 XT machine"): offline at probe time (last seen ~1 h before). Not measured.
+- Other local workstations and single-board hosts were unreachable or offline at probe time and not measured.

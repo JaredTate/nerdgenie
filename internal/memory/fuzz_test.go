@@ -156,7 +156,7 @@ func FuzzDetectTemporalHintWindow(f *testing.F) {
 }
 
 func FuzzEpisodeSearchBody(f *testing.F) {
-	f.Add("Build Flight Simulator", "Cessna 172", "/home/jared/Desktop/Flight Simulator", "http://localhost:8092")
+	f.Add("Build Flight Simulator", "Cessna 172", "/home/user/Desktop/Flight Simulator", "http://localhost:8092")
 	f.Add("", "", "", "")
 	f.Add("line1\nline2", "a\tb", "/tmp/\x00/x", "localhost:80")
 

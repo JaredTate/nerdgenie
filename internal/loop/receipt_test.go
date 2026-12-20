@@ -40,7 +40,7 @@ func TestInferProjectFolderAndExtractLocalPorts(t *testing.T) {
 }
 
 func TestParseReviewExtrasStrippedBeforeFourthAnswer(t *testing.T) {
-	reply := "1. Build Cessna.\n2. Built Cessna.\n3. Wing dihedral was flat.\n4. Always inspect side view screenshots.\nSUMMARY: Fixed Cessna wings in /home/jared/Desktop/Flight Simulator on :8092\nALIASES: cessna 172, flight sim, dihedral"
+	reply := "1. Build Cessna.\n2. Built Cessna.\n3. Wing dihedral was flat.\n4. Always inspect side view screenshots.\nSUMMARY: Fixed Cessna wings in /home/user/Desktop/Flight Simulator on :8092\nALIASES: cessna 172, flight sim, dihedral"
 	summary, aliases := parseReviewExtras(reply)
 	if !strings.Contains(summary, "Flight Simulator") {
 		t.Errorf("summary = %q, want Flight Simulator", summary)

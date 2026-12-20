@@ -11,7 +11,7 @@ cd "$REPO" || exit 1
 
 echo "== $(date '+%T') purge old data"
 rm -rf $HOME/work/bench/opus2 "$BASE"
-rm -rf $HOME/.claude/projects/-home-jared-work-bench-opus2-* $HOME/.claude/projects/-home-jared-work-bench-opus3-*
+rm -rf $HOME/.claude/projects/*-work-bench-opus2-* $HOME/.claude/projects/*-work-bench-opus3-*
 mkdir -p "$BASE"
 sha=$(sha256sum "$TASK" | cut -c1-8); [ "$sha" = c8ed58f2 ] || { echo "task sha mismatch $sha"; exit 1; }
 cp "$TASK" "$BASE/task.txt"

@@ -305,4 +305,4 @@ Ideas 5, 7 and 8 are real but second-order on this card: 5 needs a second model 
 - Whether llama-server's /slots save format includes hybrid checkpoints in the build on the 7900 XTX machine; one search result says it did not at some point.
 - Per-checkpoint VRAM for Qwen3.8-27B specifically; the 150 MiB figure is Particula's for a different hybrid.
 
-Report path: /tmp/claude-1000/-home-jared/09f06b9f-a0be-401c-831d-adb99bc858bb/scratchpad/analysis/web-ideas.md
+Report path: /tmp/claude-1000/-home-user/09f06b9f-a0be-401c-831d-adb99bc858bb/scratchpad/analysis/web-ideas.md

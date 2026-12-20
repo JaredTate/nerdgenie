@@ -191,7 +191,7 @@ func TestTheWorkerOutlivesTheCallThatStartedIt(t *testing.T) {
 }
 
 // TestTheWorkerIsToldWhichChromeToStart pins the fix for every Chrome on
-// jared-rosie being headless: the first google-chrome on its PATH was a wrapper
+// the Linux test box being headless: the first google-chrome on its PATH was a wrapper
 // script forcing --headless=new, and the worker started it by name. The worker
 // is now handed the real Chrome as --chrome, and when none is found it is
 // started as before and reports its own failure.

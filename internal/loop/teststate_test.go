@@ -152,7 +152,7 @@ func TestBrowserScreenshotAndBatchStepDoNotOverwritePageTitle(t *testing.T) {
 	if running.browserFact != "browser: Tic Tac Toe" {
 		t.Fatalf("initial browserFact = %q, want browser: Tic Tac Toe", running.browserFact)
 	}
-	running.noteTheBrowserResult("the picture is saved at /home/jared/run/screenshots/screenshot-1.png")
+	running.noteTheBrowserResult("the picture is saved at /home/user/run/screenshots/screenshot-1.png")
 	if running.browserFact != "browser: Tic Tac Toe" {
 		t.Errorf("screenshot overwrote browserFact to %q", running.browserFact)
 	}

@@ -18,7 +18,7 @@ second** on code with vision on, fitting in ~14.6 GiB of the card's 15.9 GiB.
 
 | part | value |
 |---|---|
-| Host | `jared-sassy` |
+| Host | Linux workstation |
 | GPUs | **2× AMD Radeon RX 9060 XT**, gfx1200 (RDNA4), SKU 44TC6SHB1 |
 | VRAM per card | 17,095,983,104 bytes = **16,304 MiB (15.92 GiB)** |
 | Card roles | GPU0/ROCm0 drives the display; **GPU1/ROCm1 is free** (use it for the model) |

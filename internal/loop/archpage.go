@@ -289,19 +289,62 @@ func (theLoop *Loop) applyToolsOffThink(request *contract.Request) {
 	request.ThinkCap = contract.ThinkLow
 }
 
+// auxiliaryPrefix builds a tools-off BuildInput carrying the active task's
+// stable prefix (tools, Known, JobSummary, StandingOrder, RecentWork, Record's
+// Goal.Ask + Rules, MemoryHint) with Auxiliary=true so auxiliary calls reuse
+// the task's cached KV prefix even after corrections without emitting a record
+// tail or overwriting its eviction watermark.
+func (running *run) auxiliaryPrefix(ctx context.Context, messages []contract.Message) BuildInput {
+	ask := running.task.Message.Text
+	var stableRecord *contract.Record
+	if running.keeper != nil {
+		held := running.keeper.Record()
+		if held.Goal.Ask != "" {
+			ask = held.Goal.Ask
+		}
+		kind := held.Header.Kind
+		if kind == "" {
+			kind = contract.RecordTask
+		}
+		stableRecord = &contract.Record{
+			Header: contract.Header{Kind: kind},
+			Goal:   contract.Goal{Ask: ask},
+			Rules:  held.Rules,
+		}
+	}
+	return BuildInput{
+		Record:        stableRecord,
+		TaskAsk:       ask,
+		Auxiliary:     true,
+		ContextLength: running.theLoop.options.Model.ContextLength(),
+		JobSummary:    running.jobSummary,
+		StandingOrder: running.standingOrder,
+		RecentWork:    running.recentWork,
+		Messages:      messages,
+		Tools:         running.specs(),
+		ToolsOff:      true,
+		Known:         running.known,
+		MemoryHint:    running.memoryHint(ctx),
+	}
+}
+
 // askWithTheToolsOff makes one call with the tools off over the record and
 // returns the reply's text, or nothing when the model could not be asked.
-// Keeping Tools (with ToolsOff: true) and Known matches the active task's
-// cached prefix so the local daemon reuses KV cache.
+// Carrying the task's stable per-task prefix keeps the local daemon's KV cache
+// warm across review and architecture-section calls.
 func (running *run) askWithTheToolsOff(ctx context.Context, background string, question string) string {
-	return running.theLoop.askWithToolsOffAndPrefix(ctx, background, question, running.specs(), running.known)
+	input := running.auxiliaryPrefix(ctx, []contract.Message{
+		{Role: contract.RoleUser, Text: background},
+		{Role: contract.RoleUser, Text: question},
+	})
+	return running.theLoop.sendWithToolsOff(ctx, input)
 }
 
 // askWithToolsOffAndPrefix sends a tools-off request carrying the caller's tool
 // specs and optional USER.md/MEMORY.md snapshot so the prompt prefix matches
 // normal working calls.
 func (theLoop *Loop) askWithToolsOffAndPrefix(ctx context.Context, background string, question string, tools []contract.ToolSpec, known *string) string {
-	request, err := theLoop.options.Context.Build(ctx, BuildInput{
+	return theLoop.sendWithToolsOff(ctx, BuildInput{
 		Messages: []contract.Message{
 			{Role: contract.RoleUser, Text: background},
 			{Role: contract.RoleUser, Text: question},
@@ -309,8 +352,15 @@ func (theLoop *Loop) askWithToolsOffAndPrefix(ctx context.Context, background st
 		Tools:         tools,
 		Known:         known,
 		ToolsOff:      true,
+		Auxiliary:     true,
 		ContextLength: theLoop.options.Model.ContextLength(),
 	})
+}
+
+// sendWithToolsOff builds and sends one tools-off auxiliary request, returning
+// the reply text stripped of thinking or empty on error.
+func (theLoop *Loop) sendWithToolsOff(ctx context.Context, input BuildInput) string {
+	request, err := theLoop.options.Context.Build(ctx, input)
 	if err != nil {
 		return ""
 	}

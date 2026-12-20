@@ -98,12 +98,16 @@ func TestTheRecordIsSplitAcrossTheCacheLine(t *testing.T) {
 	if strings.Index(whole, "## Work") < strings.Index(whole, "Reading the product notes.") {
 		t.Errorf("the record's body comes before the conversation, and its situation is rewritten every turn:\n%s", whole)
 	}
-	header := request.Messages[len(request.Messages)-2]
-	if !strings.Contains(header.Text, "this turn:") {
-		t.Errorf("the record's header, which is written anew on every call, is not the last thing before the step line:\n%s", header.Text)
+	last := request.Messages[len(request.Messages)-1]
+	if !strings.Contains(last.Text, recordHeaderHeading) || !strings.Contains(last.Text, "this turn:") {
+		t.Errorf("the record's header, which is written anew on every call, is not in the coalesced tail message:\n%s", last.Text)
 	}
-	if last := request.Messages[len(request.Messages)-1]; last.Text != NextStepLine(sampleInput().Record) {
+	wantStep := NextStepLine(sampleInput().Record)
+	if !strings.HasSuffix(last.Text, "\n\n"+wantStep) && last.Text != wantStep {
 		t.Errorf("the step line is not the last thing the model reads:\n%s", last.Text)
+	}
+	if strings.Index(last.Text, "this turn:") > strings.LastIndex(last.Text, wantStep) {
+		t.Errorf("the record's header does not sit before the closing step line:\n%s", last.Text)
 	}
 	if strings.Contains(request.Messages[0].Text, "this turn:") {
 		t.Errorf("the record's header is still at the front, where it costs the provider everything under it:\n%s", request.Messages[0].Text)
@@ -112,9 +116,9 @@ func TestTheRecordIsSplitAcrossTheCacheLine(t *testing.T) {
 
 // TestTheMessagesRunFromWhatIsKnownToTheBudgetLine proves the order below the
 // cache line runs from what changes least to what changes most: what the agent
-// knows, the pinned evidence, the recent messages, and then the tail, which is
-// everything a turn writes anew — the record's body, its list of results, the
-// memory hint, and last of all the two lines of the record's header.
+// knows, the per-task memory hint, the recent messages, and then the tail —
+// any pinned evidence, the record's body, its list of results, and last of all
+// the two lines of the record's header.
 func TestTheMessagesRunFromWhatIsKnownToTheBudgetLine(t *testing.T) {
 	builder := newTestBuilder(t, Options{})
 	writePersonaFile(t, builder.home.UserFactsFile(), "The user is Jared.")
@@ -128,8 +132,8 @@ func TestTheMessagesRunFromWhatIsKnownToTheBudgetLine(t *testing.T) {
 	}
 	whole := testkit.WholeRequestText(request)
 	order := []string{
-		"The user is Jared.", "the draft post, 236 characters", "Reading the product notes.",
-		"## Work", "Jared posts at 14:00", "budget left:",
+		"The user is Jared.", "Jared posts at 14:00", "Reading the product notes.",
+		"the draft post, 236 characters", "## Work", "budget left:",
 	}
 	at := -1
 	for _, wanted := range order {

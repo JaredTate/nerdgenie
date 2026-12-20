@@ -117,6 +117,7 @@ func forEachDataLine(reader io.Reader, take func(payload []byte) (bool, error)) 
 		payload := bytes.TrimSpace(line[len(dataPrefix):])
 		if len(payload) == 0 || string(payload) == doneMarker {
 			if string(payload) == doneMarker {
+				_, _ = io.Copy(io.Discard, io.LimitReader(reader, maxDrainBytes))
 				return nil
 			}
 			continue
@@ -126,6 +127,7 @@ func forEachDataLine(reader io.Reader, take func(payload []byte) (bool, error)) 
 			return err
 		}
 		if stop {
+			_, _ = io.Copy(io.Discard, io.LimitReader(reader, maxDrainBytes))
 			return nil
 		}
 	}

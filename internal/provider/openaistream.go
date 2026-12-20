@@ -105,8 +105,11 @@ type openAIReply struct {
 func readOpenAIStream(stream *openStream, modelName string, options Options,
 	onDelta func(delta string)) (contract.Reply, error) {
 	reply, err := parseOpenAIStream(stream.reader, modelName, options, onDelta)
-	if err != nil && stream.watch.stalled.Load() {
-		return contract.Reply{}, stream.watch.explain(modelName, err)
+	if err != nil {
+		stream.abort()
+		if stream.watch.stalled.Load() {
+			return contract.Reply{}, stream.watch.explain(modelName, err)
+		}
 	}
 	return reply, err
 }

@@ -146,3 +146,171 @@ func TestMidTaskMemoryWriteDoesNotBustPromptCache(t *testing.T) {
 		})
 	}
 }
+
+// TestAuxiliaryToolsOffCallsSharePerTaskPrefix proves that rethink, visual
+// critic, and architecture-section/review tools-off calls carry the exact same
+// per-task prefix (SystemBlocks, Tools, whatIsKnown, perTask) as working calls
+// so they do not evict the local daemon's KV cache.
+func TestAuxiliaryToolsOffCallsSharePerTaskPrefix(t *testing.T) {
+	shots := &screenshotToolForCritic{pictures: []string{"c2hvdC1vbmU="}}
+	steps := []testkit.Step{
+		callStep("Start and shoot.",
+			taskCall("t1", `{"why":"verify prefix reuse","doneWhen":["Page renders"]}`),
+			callFor("s1", contract.ToolBrowserScreenshot, `{"intent":"verify"}`)),
+		callStep("Mark done.",
+			taskCall("t2", `{"doneWhen":[{"text":"Page renders","done":true,"resultId":"r2"}]}`)),
+		answerStep("All clean."),
+		answerStep("- crisp layout\nVERDICT: PASS"),
+		answerStep("none"),
+	}
+	built := newHarnessThatSees(t, steps, shots)
+	outcome := built.ask(t, "build the dashboard layout")
+	if outcome.Status != contract.StatusDone {
+		t.Fatalf("expected task to finish cleanly, got %q: %s", outcome.Status, outcome.Report)
+	}
+
+	requests := built.model.Requests()
+	working := requests[0]
+	prefixLen := prefixLengthBeforeConversation(working)
+	if prefixLen == 0 {
+		t.Fatalf("working call had no per-task prefix messages:\n%s", wholeRequestText(working))
+	}
+	checked := 0
+	for _, candidate := range requests[1:] {
+		if !candidate.ToolsOff {
+			continue
+		}
+		checked++
+		assertSamePerTaskPrefix(t, working, candidate, prefixLen)
+	}
+	if checked == 0 {
+		t.Fatal("expected at least one tools-off auxiliary call to verify")
+	}
+}
+
+// prefixLengthBeforeConversation counts the leading messages before the first
+// conversation message (the user's ask).
+func prefixLengthBeforeConversation(request contract.Request) int {
+	for index, message := range request.Messages {
+		if strings.HasPrefix(message.Text, "**The task record, part one:") {
+			return index + 1
+		}
+	}
+	return 0
+}
+
+// assertSamePerTaskPrefix verifies auxiliary shares working's leading prefix
+// messages byte for byte.
+func assertSamePerTaskPrefix(t *testing.T, working contract.Request, auxiliary contract.Request, prefixLen int) {
+	t.Helper()
+	if len(auxiliary.Messages) < prefixLen {
+		t.Fatalf("auxiliary call has only %d messages, fewer than working prefix %d", len(auxiliary.Messages), prefixLen)
+	}
+	for index := range prefixLen {
+		if auxiliary.Messages[index].Role != working.Messages[index].Role || auxiliary.Messages[index].Text != working.Messages[index].Text {
+			t.Errorf("auxiliary call diverged from working prefix at message %d:\n--- working ---\n%s\n--- auxiliary ---\n%s",
+				index, working.Messages[index].Text, auxiliary.Messages[index].Text)
+		}
+	}
+}
+
+// steerTool delivers one mid-task correction to the loop on its first run.
+type steerTool struct {
+	deliver func()
+	sent    bool
+}
+
+func (tool *steerTool) Spec() contract.ToolSpec {
+	return contract.ToolSpec{
+		Name:        "steer",
+		Description: "Deliver a test correction.",
+		Classes:     []contract.PermissionClass{contract.ClassRead},
+	}
+}
+
+func (tool *steerTool) Run(_ context.Context, _ json.RawMessage) (contract.ToolOutput, error) {
+	if !tool.sent {
+		tool.sent = true
+		tool.deliver()
+	}
+	return contract.ToolOutput{Text: "noted"}, nil
+}
+
+// TestAuxiliaryCallsPreserveRecordRulesAfterCorrection proves that once a user
+// correction is written into Record.Rules mid-task, subsequent auxiliary
+// tools-off calls (visual critic, review, architecture section) include the
+// exact same Rules in parts.Stable as working calls so the KV cache prefix stays
+// byte-identical.
+func TestAuxiliaryCallsPreserveRecordRulesAfterCorrection(t *testing.T) {
+	shots := &screenshotToolForCritic{pictures: []string{"c2hvdC1vbmU="}}
+	var built *harness
+	steer := &steerTool{deliver: func() {
+		_ = built.loop.Deliver(contract.Inbound{ID: "c1", Sender: "user", Text: "no, keep labels in uppercase"})
+	}}
+	steps := []testkit.Step{
+		callStep("Start and steer.",
+			taskCall("t1", `{"why":"verify rules in aux prefix","doneWhen":["Page renders"]}`),
+			callFor("w1", "steer", `{}`)),
+		callStep("Shoot after correction.",
+			callFor("s1", contract.ToolBrowserScreenshot, `{"intent":"verify uppercase labels"}`)),
+		callStep("Mark done.",
+			taskCall("t2", `{"doneWhen":[{"text":"Page renders","done":true,"resultId":"r3"}]}`)),
+		answerStep("All clean with uppercase labels."),
+		answerStep("- uppercase labels visible\nVERDICT: PASS"),
+		answerStep("none"),
+	}
+	built = newHarnessThatSees(t, steps, shots, steer)
+	outcome := built.ask(t, "build the dashboard layout")
+	if outcome.Status != contract.StatusDone {
+		t.Fatalf("expected task to finish cleanly, got %q: %s", outcome.Status, outcome.Report)
+	}
+
+	requests := built.model.Requests()
+	var workingAfterCorrection contract.Request
+	foundWorking := false
+	checked := 0
+	for _, request := range requests {
+		if !request.ToolsOff && strings.Contains(wholeRequestText(request), "keep labels in uppercase") {
+			workingAfterCorrection = request
+			foundWorking = true
+		}
+		if request.ToolsOff && foundWorking {
+			prefixLen := prefixLengthBeforeConversation(workingAfterCorrection)
+			assertSamePerTaskPrefix(t, workingAfterCorrection, request, prefixLen)
+			checked++
+		}
+	}
+	if !foundWorking {
+		t.Fatal("correction never appeared in a working request")
+	}
+	if checked == 0 {
+		t.Fatal("expected at least one tools-off auxiliary call after the correction")
+	}
+}
+
+// TestOnTaskEndFiresOnCompletionAndSkipsWaiting proves that the OnTaskEnd hook
+// runs when a task finishes cleanly (so idle browser tabs are parked) and does
+// not run while a task is waiting on the user.
+func TestOnTaskEndFiresOnCompletionAndSkipsWaiting(t *testing.T) {
+	var ended []contract.RecordStatus
+	built := newHarness(t, []testkit.Step{
+		answerStep("All finished."),
+	})
+	options := built.options()
+	options.OnTaskEnd = func(_ context.Context, outcome loop.Outcome) {
+		ended = append(ended, outcome.Status)
+	}
+	made, err := loop.New(options)
+	if err != nil {
+		t.Fatalf("loop.New failed: %v", err)
+	}
+	built.loop = made
+
+	outcome := built.ask(t, "say hello")
+	if outcome.Status != contract.StatusDone {
+		t.Fatalf("expected StatusDone, got %q", outcome.Status)
+	}
+	if len(ended) != 1 || ended[0] != contract.StatusDone {
+		t.Fatalf("OnTaskEnd saw %v, want [done]", ended)
+	}
+}

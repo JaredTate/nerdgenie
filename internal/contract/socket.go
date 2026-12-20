@@ -139,6 +139,10 @@ const (
 	// StatusFieldModelFile is the model file the local daemon has loaded, by
 	// its base name, or the server's model name when the daemon does not say.
 	StatusFieldModelFile = "modelFile"
+	// StatusFieldThink is how hard the model in use is asked to think before it
+	// answers, such as "off", "low", "medium", "high", "xhigh", or "max", or
+	// empty when left to the provider's own default.
+	StatusFieldThink = "think"
 	// StatusFieldPromptSpeed is how many tokens a second the last call's
 	// prompt was read at, whole, when the provider reports it.
 	StatusFieldPromptSpeed = "promptSpeed"

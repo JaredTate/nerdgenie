@@ -26,16 +26,15 @@ var ErrPinnedEvidenceTooLarge = errors.New("the pinned evidence alone does not f
 //
 // The order is the order of how often each part changes, so that a provider's
 // prompt cache can reuse as much as possible. First what changes from one task
-// to the next and holds still within one: the job summary, the recent work,
-// and the record's goal and rules. Then what only grows or barely moves: what
-// the agent knows from USER.md and MEMORY.md, the pinned evidence, and the
-// messages and tool results oldest first, which are only ever appended to,
-// with every picture taken off them. Then the tail, which is everything a turn
-// writes anew: the record's body, whose situation the loop rewrites after
-// every round, the list of results, which grows by a line every round, the
-// memory hint, the two lines of the record's header, the newest pictures in
-// one message of their own, and last of all one line naming the step the
-// model is on.
+// to the next and holds still within one: what the agent knows from USER.md and
+// MEMORY.md, the job summary, the standing order, the recent work, the record's
+// goal and rules, and the per-task memory hint. Then the messages and tool
+// results oldest first, which are only ever appended to, with every picture
+// taken off them. Then the newest pictures in one message of their own when
+// present, and last of all one single coalesced tail message holding everything
+// a turn may change: any pinned evidence, the record's body, the list of
+// results that have left the table, the two lines of the record's header, and
+// the step line naming the step the model is on.
 //
 // The record's body used to sit above the messages, and a measurement on the
 // local daemon says what that cost. On one Nerd Genie call it reported 18,658 prompt
@@ -48,96 +47,141 @@ var ErrPinnedEvidenceTooLarge = errors.New("the pinned evidence alone does not f
 // call.
 func (builder *Builder) messagesFor(input BuildInput, parts recordParts, known string, request contract.Request) ([]contract.Message, error) {
 	above := EstimateRequestTokens(request)
-	recordBody := []contract.Message{}
-	if parts.Body != "" {
-		recordBody = append(recordBody, asUserMessage(recordSecondHalfHeading, parts.Body))
-	}
+	recordBody := sectionBlock(recordSecondHalfHeading, parts.Body)
 	// The window is settled against the list of results whole, and the list is
 	// cut to what has left the table only afterwards, so that the list never
 	// widens the window it is cut against: the count is a little low, never
 	// high, which is the safe side.
-	recordResults := []contract.Message{}
+	recordResults := ""
 	if parts.Results != "" {
-		recordResults = append(recordResults, asUserMessage(recordResultsHeading, MarkResultLines(builder.boundary, parts.Results)))
+		recordResults = sectionBlock(recordResultsHeading, MarkResultLines(builder.boundary, parts.Results))
 	}
-	recordHeader := []contract.Message{}
-	if parts.Standing != "" {
-		recordHeader = append(recordHeader, asUserMessage(recordHeaderHeading, parts.Standing))
-	}
-	pinned := []contract.Message{}
-	if len(input.Pinned) > 0 {
-		pinned = append(pinned, asUserMessage(pinnedHeading, pinnedText(input.Pinned, builder.boundary)))
-	}
-	whatIsKnown := []contract.Message{}
-	if known != "" {
-		whatIsKnown = append(whatIsKnown, asUserMessage(whatIsKnownHeading, known))
-	}
-	hint := []contract.Message{}
-	if len(input.MemoryHint) > 0 {
-		hint = append(hint, asUserMessage(memoryHintHeading, memoryHintText(input.MemoryHint)))
-	}
+	recordHeader := sectionBlock(recordHeaderHeading, parts.Standing)
+	pinnedTextBody := pinnedBody(input.Pinned, builder.boundary)
+	pinnedBlock := sectionBlock(pinnedHeading, pinnedTextBody)
+	pinnedCost := totalTokens(optionalUserMessage(pinnedHeading, pinnedTextBody))
+	whatIsKnown := optionalUserMessage(whatIsKnownHeading, known)
+	hint := optionalUserMessage(memoryHintHeading, memoryHintBody(input.MemoryHint))
 	perTask := perTaskFront(input, parts)
 	pictureLimit := MaxPicturesShown
-	if input.Record.Header.ID == "" {
+	if input.Auxiliary || input.Record.Header.ID == "" {
 		pictureLimit = MaxToolsOffPicturesShown
 	}
 	conversation, pictures := withoutPicturesUpTo(input.Messages, pictureLimit)
-	pictured, nextStep := theClosingMessages(pictures, input.Record)
+	pictured := picturesMessage(pictures)
+	nextStep := ""
+	if !input.Auxiliary {
+		nextStep = NextStepLine(input.Record)
+	}
+	tail := coalesceTailMessage(recordBody, recordResults, recordHeader, nextStep)
 
-	fixed := above + totalTokens(perTask) + totalTokens(recordBody) + totalTokens(whatIsKnown) + totalTokens(recordResults) +
-		totalTokens(recordHeader) + totalTokens(pictured) + totalTokens(nextStep)
-	room, err := builder.roomForTheConversation(input, fixed, totalTokens(pinned), totalTokens(hint))
+	fixed := above + totalTokens(perTask) + totalTokens(whatIsKnown) + totalTokens(pictured) + totalTokens(tail)
+	room, err := builder.roomForTheConversation(input, fixed, pinnedCost, totalTokens(hint))
 	if err != nil {
 		return nil, err
 	}
 
-	onTheTable := builder.fitConversation(input.Record.Header.ID, wrapToolResults(conversation, builder.boundary), room)
-	recordResults = recordResults[:0]
-	if listed := resultsThatLeftTheTable(parts.Results, labelsOn(onTheTable)); listed != "" {
-		recordResults = append(recordResults, asUserMessage(recordResultsHeading, MarkResultLines(builder.boundary, listed)))
+	fitTaskID := input.Record.Header.ID
+	if input.Auxiliary {
+		fitTaskID = ""
 	}
+	onTheTable := builder.fitConversation(fitTaskID, wrapToolResults(conversation, builder.boundary), room)
+	recordResults = ""
+	if listed := resultsThatLeftTheTable(parts.Results, labelsOn(onTheTable)); listed != "" {
+		recordResults = sectionBlock(recordResultsHeading, MarkResultLines(builder.boundary, listed))
+	}
+	tail = coalesceTailMessage(pinnedBlock, recordBody, recordResults, recordHeader, nextStep)
 
 	below := make([]contract.Message, 0,
-		len(whatIsKnown)+len(perTask)+len(pinned)+len(onTheTable)+len(recordBody)+len(recordResults)+len(hint)+len(recordHeader)+len(pictured)+len(nextStep))
+		len(whatIsKnown)+len(perTask)+len(hint)+len(onTheTable)+len(pictured)+len(tail))
 	below = append(below, whatIsKnown...)
 	below = append(below, perTask...)
-	below = append(below, pinned...)
-	below = append(below, onTheTable...)
-	below = append(below, recordBody...)
-	below = append(below, recordResults...)
 	below = append(below, hint...)
-	below = append(below, recordHeader...)
+	below = append(below, onTheTable...)
 	below = append(below, pictured...)
-	return append(below, nextStep...), nil
+	return append(below, tail...), nil
 }
 
 // roomForTheConversation is the window rule's arithmetic: the model's context
-// less the output cap, less everything that must ride, less the pins and the
-// hint, and the refusal that names what did not fit when nothing is left.
+// less the reserved output headroom (capped at a quarter of the window so a
+// large output cap never starves conversation room), less everything that must
+// ride, less the pins and the hint, and the refusal that names what did not fit
+// when nothing is left.
 func (builder *Builder) roomForTheConversation(input BuildInput, fixed int, pinned int, hint int) (int, error) {
-	room := input.ContextLength - builder.maxOutputTokens - fixed
+	reserved := builder.reservedOutputTokens(input.ContextLength)
+	room := input.ContextLength - reserved - fixed
 	if room <= 0 {
-		return 0, roomRanOut(fixed, input, builder.maxOutputTokens)
+		return 0, roomRanOut(fixed, input, reserved)
 	}
 	room -= pinned + hint
 	if room < 0 {
 		if len(input.Pinned) > 0 {
 			return 0, pinsDoNotFit(input.Pinned, pinned)
 		}
-		return 0, roomRanOut(fixed+hint, input, builder.maxOutputTokens)
+		return 0, roomRanOut(fixed+hint, input, reserved)
 	}
 	return room, nil
 }
 
-// theClosingMessages are the two that end every prompt: the newest pictures in
-// one message, and the line naming the step the model is on. Either may be
-// empty.
-func theClosingMessages(pictures []contract.ToolResult, held contract.Record) ([]contract.Message, []contract.Message) {
-	nextStep := []contract.Message{}
-	if line := NextStepLine(held); line != "" {
-		nextStep = append(nextStep, contract.Message{Role: contract.RoleUser, Text: line})
+// reservedOutputTokens caps the output headroom subtracted during window sizing
+// at a quarter of ContextLength so a large output_tokens_per_call setting
+// cannot starve conversation room on a smaller-context model.
+func (builder *Builder) reservedOutputTokens(contextLength int) int {
+	reserved := builder.maxOutputTokens
+	if capOut := contextLength / 4; capOut > 0 && reserved > capOut {
+		reserved = capOut
 	}
-	return picturesMessage(pictures), nextStep
+	return reserved
+}
+
+// sectionBlock joins a heading and body with a blank line, or returns empty
+// when the body is empty.
+func sectionBlock(heading string, body string) string {
+	if body == "" {
+		return ""
+	}
+	return heading + "\n\n" + body
+}
+
+// optionalUserMessage returns a single-element slice holding one user message
+// when body is non-empty, and nil otherwise.
+func optionalUserMessage(heading string, body string) []contract.Message {
+	if body == "" {
+		return nil
+	}
+	return []contract.Message{asUserMessage(heading, body)}
+}
+
+// pinnedBody renders the pinned evidence or returns empty when there are none.
+func pinnedBody(pins []Pin, boundary string) string {
+	if len(pins) == 0 {
+		return ""
+	}
+	return pinnedText(pins, boundary)
+}
+
+// memoryHintBody renders the memory hint or returns empty when there are none.
+func memoryHintBody(lines []string) string {
+	if len(lines) == 0 {
+		return ""
+	}
+	return memoryHintText(lines)
+}
+
+// coalesceTailMessage combines every non-empty mutable tail section into one
+// user message separated by blank lines so the tail introduces at most one user
+// turn boundary after the conversation.
+func coalesceTailMessage(sections ...string) []contract.Message {
+	present := make([]string, 0, len(sections))
+	for _, section := range sections {
+		if section != "" {
+			present = append(present, section)
+		}
+	}
+	if len(present) == 0 {
+		return nil
+	}
+	return []contract.Message{{Role: contract.RoleUser, Text: strings.Join(present, "\n\n")}}
 }
 
 // perTaskFront is what changes from one task to the next and holds still within
@@ -216,7 +260,7 @@ func resultsThatLeftTheTable(listed string, onTheTable map[string]bool) string {
 // evictionHeadroomPercent is the share of conversation room kept after an
 // overflow eviction, leaving a buffer so the next turns append to a stable
 // prefix instead of shifting the window and busting the KV cache every turn.
-const evictionHeadroomPercent = 85
+const evictionHeadroomPercent = 55
 
 // fitConversation applies the builder's chunk-eviction watermark for the active
 // task so turns after an eviction keep a stable prefix until the buffer fills
@@ -253,7 +297,7 @@ func (builder *Builder) fitConversation(taskID string, messages []contract.Messa
 		return candidate
 	}
 	target := room * evictionHeadroomPercent / 100
-	kept := fitNewestFirst(messages, target)
+	kept := fitNewestFirstWhole(messages, target)
 	if len(kept) == 0 {
 		kept = fitNewestFirst(messages, room)
 	}
@@ -267,10 +311,20 @@ func (builder *Builder) fitConversation(taskID string, messages []contract.Messa
 }
 
 // fitNewestFirst keeps as many of the most recent messages as the window holds,
-// in full. When the window is full the oldest message's whole text leaves; its
-// one line in the record and its copy in the event log stay behind, so "read r7"
-// brings it back. Nothing is ever summarized and nothing is ever cut short.
+// in full. When the newest turn alone exceeds room, it keeps that newest turn
+// with oversized text truncated cleanly rather than dropping every message and
+// leaving the model blind to what it just read.
 func fitNewestFirst(messages []contract.Message, room int) []contract.Message {
+	kept := fitNewestFirstWhole(messages, room)
+	if len(kept) == 0 && len(messages) > 0 && room > 0 {
+		return fitNewestTurnTruncated(messages, room)
+	}
+	return kept
+}
+
+// fitNewestFirstWhole keeps as many trailing whole messages as fit inside room,
+// dropping any orphaned tool result whose call left the window.
+func fitNewestFirstWhole(messages []contract.Message, room int) []contract.Message {
 	kept := 0
 	for at := len(messages) - 1; at >= 0; at-- {
 		cost := estimateMessage(messages[at])

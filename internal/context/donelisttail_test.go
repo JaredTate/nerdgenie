@@ -97,13 +97,23 @@ func TestWritingWhyAndStopWhenDoesNotMovePerTaskFront(t *testing.T) {
 	}
 }
 
-// theMessageHeaded is the text of the one message in a prompt that begins with
-// the heading given, or empty when there is none.
+// theMessageHeaded returns the text of the section headed by heading, whether
+// it stands in its own message or is coalesced inside the single mutable tail
+// message, or empty when no such section exists.
 func theMessageHeaded(request contract.Request, heading string) string {
 	for _, message := range request.Messages {
-		if strings.HasPrefix(message.Text, heading) {
-			return message.Text
+		at := strings.Index(message.Text, heading)
+		if at < 0 {
+			continue
 		}
+		if at > 0 && message.Text[at-1] != '\n' {
+			continue
+		}
+		rest := message.Text[at:]
+		if next := strings.Index(rest[len(heading):], "\n\n**"); next >= 0 {
+			return rest[:len(heading)+next]
+		}
+		return rest
 	}
 	return ""
 }

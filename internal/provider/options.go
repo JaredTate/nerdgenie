@@ -32,6 +32,9 @@ const (
 	maxReplyTextBytes = 8 << 20
 	// maxErrorBodyBytes caps how much of a refusal's body is read back.
 	maxErrorBodyBytes = 8 << 10
+	// maxDrainBytes caps how many trailing bytes are discarded before closing
+	// an HTTP response body so HTTP/1.1 keep-alive connections recycle cleanly.
+	maxDrainBytes = 4096
 )
 
 // anthropicPublicAddress is where the Anthropic Messages API lives when the
@@ -96,12 +99,17 @@ func (options Options) note(format string, parts ...any) {
 	options.Log(fmt.Sprintf(format, parts...))
 }
 
+// defaultHTTPClient is shared when Options.HTTPClient is nil so HTTP/1.1
+// keep-alive connections are reused across calls instead of allocating a fresh
+// client per request.
+var defaultHTTPClient = &http.Client{}
+
 // client returns the HTTP client to call through.
 func (options Options) client() *http.Client {
 	if options.HTTPClient != nil {
 		return options.HTTPClient
 	}
-	return &http.Client{}
+	return defaultHTTPClient
 }
 
 // callTimeout is how long one whole call may take when the caller's context

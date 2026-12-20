@@ -73,6 +73,12 @@ func (screen *Screen) statusRow() string {
 		line.add(styleAccent, screen.spinnerFrame()+" ")
 	}
 	line.add(screen.stateStyle(), screen.stateWords())
+	if screen.state == stateThinking {
+		if mark := screen.thinkMark(); mark.text != "" {
+			line.add(styleDim, " · ")
+			line.addSpan(mark)
+		}
+	}
 	if watched := screen.callWords(); watched != "" {
 		line.add(styleDim, " · "+watched)
 	}

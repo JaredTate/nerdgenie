@@ -34,6 +34,7 @@ func (screen *Screen) readStatus(fields map[string]string) {
 
 	setIfSent(fields, contract.StatusFieldModel, &screen.modelAlias)
 	setIfSent(fields, contract.StatusFieldModelFile, &screen.modelFile)
+	screen.readThinkLevel(fields)
 	setIfSent(fields, contract.StatusFieldPromptSpeed, &screen.promptSpeed)
 	setIfSent(fields, contract.StatusFieldOutputSpeed, &screen.outputSpeed)
 	setIfSent(fields, contract.StatusFieldTask, &screen.taskID)
@@ -291,6 +292,21 @@ func (screen *Screen) readReportedState(fields map[string]string) {
 		return
 	}
 	screen.setState(doing, fields[contract.StatusFieldTool])
+}
+
+// readThinkLevel stores the active thinking level when the program sends a
+// known level (or empty to clear it), and leaves the current value alone when
+// the field is omitted or holds an unknown word.
+func (screen *Screen) readThinkLevel(fields map[string]string) {
+	raw, sent := fields[contract.StatusFieldThink]
+	if !sent {
+		return
+	}
+	level := contract.Think(strings.ToLower(strings.TrimSpace(raw)))
+	if !contract.KnownThink(level) {
+		return
+	}
+	screen.thinkLevel = level
 }
 
 // setIfSent copies one field into the screen when the program sent it, and

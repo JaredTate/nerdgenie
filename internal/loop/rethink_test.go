@@ -130,10 +130,10 @@ func TestARunOfTheSameCallRunsOneRethinkWithTheToolsOff(t *testing.T) {
 		t.Fatalf("the model was asked the rethink's question %d times with the tools off, want once", len(rethinks))
 	}
 	asked := rethinks[0]
-	if len(asked.Messages) != 2 {
-		t.Errorf("the rethink's request carries %d messages, want two: the background and the question", len(asked.Messages))
+	if len(asked.Messages) < 2 {
+		t.Fatalf("the rethink's request carries %d messages, want at least the background and the question", len(asked.Messages))
 	}
-	background := asked.Messages[0].Text
+	background := asked.Messages[len(asked.Messages)-2].Text
 	for _, words := range []string{"the notes say the meeting is at noon", "read the notes and find the room", "r2", "was tried and did not hold"} {
 		if !strings.Contains(background, words) {
 			t.Errorf("the rethink's background does not carry %q:\n%s", words, background)
@@ -195,7 +195,7 @@ func TestTwentyRoundsWithoutProgressRunOneRethinkToo(t *testing.T) {
 		t.Fatalf("the model was asked the rethink's question %d times with the tools off, want once", len(rethinks))
 	}
 	newest := fmt.Sprintf("edited /game/src/engine.js by 1 line (%d)", trip)
-	if background := rethinks[0].Messages[0].Text; !strings.Contains(background, newest) {
+	if background := rethinks[0].Messages[len(rethinks[0].Messages)-2].Text; !strings.Contains(background, newest) {
 		t.Errorf("the rethink's background does not carry the newest result in full:\n%s", background)
 	}
 	held := built.held(t, outcome.TaskID)
@@ -413,7 +413,7 @@ func TestTheRethinkBackgroundIsCappedAtOneRead(t *testing.T) {
 	if len(rethinks) != 1 {
 		t.Fatalf("the model was asked the rethink's question %d times, want once", len(rethinks))
 	}
-	background := rethinks[0].Messages[0].Text
+	background := rethinks[0].Messages[len(rethinks[0].Messages)-2].Text
 	if !strings.Contains(background, huge[:loop.MaxRethinkResultBytes]) {
 		t.Errorf("the background does not hold the first %d bytes of the newest result", loop.MaxRethinkResultBytes)
 	}

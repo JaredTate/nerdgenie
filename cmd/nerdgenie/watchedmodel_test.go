@@ -189,3 +189,24 @@ func TestTheWatchedModelTellsTheScreenAsTheCountMoves(t *testing.T) {
 		t.Errorf("the status says %q streamed, want 205: 800 characters unseen and 23 of text, four to a token", fields[contract.StatusFieldStreamed])
 	}
 }
+
+// TestTheWatchedModelAccumulatesShortSSEChunks proves that one-to-three-byte
+// SSE deltas and unseen chunks accumulate in bytes before dividing by four,
+// instead of truncating each short token chunk to zero.
+func TestTheWatchedModelAccumulatesShortSSEChunks(t *testing.T) {
+	watched, _ := aWatchedModelOver(testkit.Script{Name: "local-coder", ContextLength: 65536})
+	watched.callBegins()
+	onDelta := watched.counting(nil)
+	for range 100 {
+		onDelta("ab")
+	}
+	for range 50 {
+		watched.countUnseen(3)
+	}
+	// 100*2 + 50*3 = 350 bytes -> 350 / 4 = 87 tokens.
+	fields := map[string]string{}
+	watched.fillStatus(fields)
+	if fields[contract.StatusFieldStreamed] != "87" {
+		t.Errorf("status reported %q streamed for 350 bytes of short chunks, want 87", fields[contract.StatusFieldStreamed])
+	}
+}

@@ -133,6 +133,12 @@ type BuildInput struct {
 	Messages []contract.Message
 	// Tools is the specification of every tool this turn may call.
 	Tools []contract.ToolSpec
+	// Auxiliary marks a one-shot tools-off helper call (such as visual critic,
+	// rethink, review, or architecture section). It lets the caller pass
+	// Record's Goal.Ask and Rules so parts.Stable stays byte-identical to the
+	// active task even after corrections, while omitting the record tail,
+	// skipping evictGuard, and using MaxToolsOffPicturesShown.
+	Auxiliary bool
 	// Known is an optional per-task snapshot of USER.md and MEMORY.md taken at
 	// task start. When nil, Build reads both files from disk; when non-nil
 	// (including empty), Build uses it as-is so mid-task memory writes do not
@@ -218,6 +224,9 @@ func (builder *Builder) Build(ctx context.Context, input BuildInput) (contract.R
 		}
 	}
 	parts := splitRecord(input.Record)
+	if input.Auxiliary {
+		parts = recordParts{Stable: parts.Stable}
+	}
 
 	request := contract.Request{
 		SystemBlocks:    builder.systemBlocks(persona, input),

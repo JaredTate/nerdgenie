@@ -145,6 +145,8 @@ func TestThePromptTheProviderCanReuseReachesTheEndOfTheConversation(t *testing.T
 		"## Goal", "## Rules",
 		// What the agent knows, which is the first thing under the cache line.
 		"The user is Jared",
+		// The per-task memory hint rides above the conversation so it stays cached.
+		memoryHintHeading,
 		// The result of round twenty, which is the last thing the two rounds
 		// have in common. Reaching it means the shared run covers the whole
 		// conversation.
@@ -169,9 +171,8 @@ func TestThePromptTheProviderCanReuseReachesTheEndOfTheConversation(t *testing.T
 			t.Errorf("at %s the record's body comes before the conversation, and its situation is rewritten every turn,"+
 				" so every message under it is read again on every call", name)
 		}
-		if strings.LastIndex(prompt, memoryHintHeading) < strings.LastIndex(prompt, resultListLabel) {
-			t.Errorf("at %s the memory hint comes before the list of results, and the list grows every round,"+
-				" so everything under it is read again on every call", name)
+		if strings.Index(prompt, memoryHintHeading) > strings.LastIndex(prompt, lastSharedResult) {
+			t.Errorf("at %s the per-task memory hint sits after the conversation instead of staying cached above it", name)
 		}
 		if strings.LastIndex(prompt, "budget left:") < strings.LastIndex(prompt, resultListLabel) {
 			t.Errorf("at %s the budget line comes before the list of results, and it changes on every call", name)
@@ -280,10 +281,10 @@ func withoutTheTail(request contract.Request) contract.Request {
 	return kept
 }
 
-// isTail says whether a message is one of the four blocks of the tail: the
-// record's body, its list of results, the memory hint, and its header.
+// isTail says whether a message is the mutable tail holding any pinned
+// evidence, the record's body, its list of results, and its header.
 func isTail(message contract.Message) bool {
-	for _, heading := range []string{recordSecondHalfHeading, recordResultsHeading, memoryHintHeading, recordHeaderHeading} {
+	for _, heading := range []string{pinnedHeading, recordSecondHalfHeading, recordResultsHeading, recordHeaderHeading} {
 		if strings.HasPrefix(message.Text, heading) {
 			return true
 		}
@@ -291,11 +292,9 @@ func isTail(message contract.Message) bool {
 	return false
 }
 
-// TestAPinAddedBetweenTurnsDoesNotMoveTheMessages holds the other half of the
-// order. Pinned evidence changes only when somebody pins something, so it sits
-// above the conversation, where a pin costs its own text and rewrites nothing:
-// every message is still there, in the same order, byte for byte, and the tail
-// is still under them.
+// TestAPinAddedBetweenTurnsDoesNotMoveTheMessages proves that pinning evidence
+// mid-task places the pin in the tail after the conversation so the entire
+// prefix and conversation stay byte-identical and the KV cache is preserved.
 func TestAPinAddedBetweenTurnsDoesNotMoveTheMessages(t *testing.T) {
 	builder := newTestBuilder(t, Options{})
 	input := sampleInput()
@@ -318,12 +317,17 @@ func TestAPinAddedBetweenTurnsDoesNotMoveTheMessages(t *testing.T) {
 	if was, is := conversationText(before), conversationText(after); was != is {
 		t.Errorf("pinning one thing rewrote the conversation:\n--- before ---\n%s\n--- after ---\n%s", was, is)
 	}
-	whole := renderPrompt(after)
-	if strings.Index(whole, "the draft post, 236 characters") > strings.Index(whole, "the result of round 1,") {
-		t.Error("the pinned evidence is under the conversation, and it changes only when something is pinned")
+	shared := sharedPrefix(renderPrompt(before), renderPrompt(after))
+	if !strings.Contains(shared, "the result of round 12,") {
+		t.Errorf("pinning mid-task shifted the conversation bytes and busted the KV cache (shared %d bytes)", len(shared))
 	}
-	if strings.LastIndex(whole, "the result of round 12,") > strings.Index(whole, recordSecondHalfHeading) {
-		t.Error("the conversation runs past the start of the tail, and the tail is what is written anew every turn")
+	whole := renderPrompt(after)
+	pinAt := strings.Index(whole, "the draft post, 236 characters")
+	if pinAt < strings.LastIndex(whole, "the result of round 12,") {
+		t.Error("the pinned evidence sits above the conversation, where mid-task pin/unpin busts the KV cache")
+	}
+	if pinAt > strings.Index(whole, recordSecondHalfHeading) {
+		t.Error("the pinned evidence sits past the start of the record body in the tail")
 	}
 }
 
@@ -343,7 +347,7 @@ func TestTheTailRunsFromTheRecordBodyToTheHeader(t *testing.T) {
 	whole := renderPrompt(request)
 	at := -1
 	for _, wanted := range []string{
-		"Reading the product notes.", recordSecondHalfHeading, resultListLabel, memoryHintHeading, "budget left:",
+		memoryHintHeading, "Reading the product notes.", recordSecondHalfHeading, resultListLabel, "budget left:",
 	} {
 		found := strings.LastIndex(whole, wanted)
 		if found < 0 {
@@ -358,17 +362,18 @@ func TestTheTailRunsFromTheRecordBodyToTheHeader(t *testing.T) {
 	if !strings.Contains(header.Text, "budget left:") {
 		t.Errorf("the record's header does not close the record:\n%s", header.Text)
 	}
-	if last := request.Messages[len(request.Messages)-1]; !strings.HasPrefix(last.Text, "Step ") && !strings.HasPrefix(last.Text, "Open done lines") {
+	last := request.Messages[len(request.Messages)-1]
+	wantStep := NextStepLine(input.Record)
+	if !strings.HasSuffix(last.Text, "\n\n"+wantStep) && last.Text != wantStep {
 		t.Errorf("the step line is not the last thing the model reads:\n%s", last.Text)
 	}
 }
 
-// theHeaderMessage is the message the record's header rides in: the last one
-// before the pictures and the step line, which close the prompt since 7
-// September 2026.
+// theHeaderMessage is the message the record's header rides in (coalesced into
+// the single mutable tail message).
 func theHeaderMessage(request contract.Request) contract.Message {
 	for at := len(request.Messages) - 1; at >= 0; at-- {
-		if strings.HasPrefix(request.Messages[at].Text, recordHeaderHeading) {
+		if strings.Contains(request.Messages[at].Text, recordHeaderHeading) {
 			return request.Messages[at]
 		}
 	}

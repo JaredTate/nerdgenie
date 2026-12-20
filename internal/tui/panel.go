@@ -106,9 +106,11 @@ func (screen *Screen) besideThePanel(body []string) []string {
 }
 
 // panelRows draws the panel as many rows tall as the transcript beside it: what
-// it has to say at the top, and the edge alone under it.
+// it has to say at the top, and the edge alone under it. Every row is clamped
+// inside the panel's width so nothing drawn here can ever wrap past the edge.
 func (screen *Screen) panelRows(height int) []string {
 	lines := screen.panelLines()
+	maxWidth := screen.panelWidth() - 1
 	drawn := make([]string, height)
 	for at := range drawn {
 		line := row{}
@@ -118,6 +120,7 @@ func (screen *Screen) panelRows(height int) []string {
 				line.addSpan(piece)
 			}
 		}
+		line.keepWithin(maxWidth)
 		drawn[at] = line.render(screen.colors)
 	}
 	return drawn
@@ -148,19 +151,42 @@ func (screen *Screen) panelTargets() []string {
 // the groups in order, the model, what is happening now, the checklist, the
 // record's state, its failures, the round, and how many jobs are waiting, with
 // a blank line between them. A group the program has said nothing about is
-// left out altogether, blank line and all.
+// left out altogether, blank line and all. When a long checklist would push
+// STATE, FAILURES, or ROUND off the bottom of the screen, the checklist trims
+// inactive rows around the running task so every section remains visible.
 func (screen *Screen) panelItems() []panelLine {
-	items := []panelLine{}
-	for _, group := range [][]panelLine{
+	before := [][]panelLine{
 		screen.labelled("MODEL", screen.modelPanelLines()),
 		landingOn(screen.labelled("NOW", screen.nowPanelLines()), targetLive),
 		screen.labelled("LAST", screen.lastPanelLines()),
-		screen.checklistItems(),
+	}
+	checklist := screen.checklistItems()
+	after := [][]panelLine{
 		screen.labelled("STATE", screen.statePanelLines()),
 		screen.labelled("FAILURES", screen.failuresPanelLines()),
 		screen.labelled("ROUND", screen.roundPanelLines()),
 		screen.labelled("", screen.waitingPanelLines()),
-	} {
+	}
+	all := joinPanelGroups(before, checklist, after)
+	room := screen.shape().transcriptHeight
+	if room > 0 && len(all) > room && len(checklist) > 0 {
+		nonChecklist := len(all) - len(checklist)
+		budget := max(room-nonChecklist, 5)
+		if compact := screen.checklistItemsWithin(budget); len(compact) > 0 {
+			all = joinPanelGroups(before, compact, after)
+		}
+	}
+	return all
+}
+
+// joinPanelGroups joins non-empty panel groups with one blank line between them.
+func joinPanelGroups(before [][]panelLine, middle []panelLine, after [][]panelLine) []panelLine {
+	groups := make([][]panelLine, 0, len(before)+1+len(after))
+	groups = append(groups, before...)
+	groups = append(groups, middle)
+	groups = append(groups, after...)
+	items := []panelLine{}
+	for _, group := range groups {
 		if len(group) == 0 {
 			continue
 		}

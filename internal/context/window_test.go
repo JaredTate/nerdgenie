@@ -319,3 +319,100 @@ func TestLongReasoningEvictsOldTurnsBeforeOverflow(t *testing.T) {
 			EstimateRequestTokens(request), input.ContextLength)
 	}
 }
+
+// TestLargeOutputCapIsCappedAtQuarterContextForWindowSizing proves a generous
+// output_tokens_per_call setting never starves conversation room on a smaller
+// local context window: window sizing caps reserved output headroom at 25%.
+func TestLargeOutputCapIsCappedAtQuarterContextForWindowSizing(t *testing.T) {
+	builder := newTestBuilder(t, Options{MaxOutputTokens: 48000})
+	input := sampleInput()
+	input.ContextLength = 65536
+	input.Messages = roundsOfConversation(20, 4000)
+
+	request, err := builder.Build(t.Context(), input)
+	if err != nil {
+		t.Fatalf("large output cap starved a 65k window: %v", err)
+	}
+	if kept := resultsIn(request); kept < 15 {
+		t.Fatalf("kept only %d of 20 rounds in a 65k window with 48k output cap; reserved output headroom must be capped at ContextLength/4", kept)
+	}
+	reserved := input.ContextLength / 4
+	if EstimateRequestTokens(request)+reserved > input.ContextLength {
+		t.Errorf("built prompt %d + reserved %d exceeds context %d",
+			EstimateRequestTokens(request), reserved, input.ContextLength)
+	}
+}
+
+// TestOversizedNewestTurnIsKeptTruncatedInsteadOfDropped proves fitNewestFirst
+// never silently drops 100% of messages when the newest turn alone exceeds
+// room, keeping the newest turn cleanly truncated with its closing data marker.
+func TestOversizedNewestTurnIsKeptTruncatedInsteadOfDropped(t *testing.T) {
+	builder := newTestBuilder(t, Options{MaxOutputTokens: 1000})
+	input := sampleInput()
+	input.ContextLength = 6000
+	huge := "BEGIN_FILE\n" + strings.Repeat("line of source code here.\n", 1500) + "END_FILE"
+	input.Messages = []contract.Message{
+		{
+			Role:      contract.RoleAssistant,
+			Text:      "Reading big.go.",
+			Reasoning: strings.Repeat("thinking about big.go ", 400),
+			ToolCalls: []contract.ToolCall{{ID: "call_big", Name: "read", Input: json.RawMessage(`{"path":"big.go"}`)}},
+		},
+		{
+			Role:        contract.RoleUser,
+			ToolResults: []contract.ToolResult{{CallID: "call_big", Label: "r9", Text: huge}},
+		},
+	}
+
+	request, err := builder.Build(t.Context(), input)
+	if err != nil {
+		t.Fatalf("cannot build context with oversized newest turn: %v", err)
+	}
+	if kept := resultsIn(request); kept != 1 {
+		t.Fatalf("expected newest oversized tool result to be kept truncated, got %d results", kept)
+	}
+	whole := allMessageText(request)
+	for _, wanted := range []string{"BEGIN_FILE", truncatedNote, "--- end tool result, boundary " + builder.Boundary() + " ---"} {
+		if !strings.Contains(whole, wanted) {
+			t.Errorf("truncated newest turn is missing %q", wanted)
+		}
+	}
+	if input.Messages[1].ToolResults[0].Text != huge {
+		t.Error("truncating the newest turn mutated the caller's message slice")
+	}
+	if EstimateRequestTokens(request)+1000 > input.ContextLength {
+		t.Errorf("truncated prompt %d + 1000 exceeds window %d", EstimateRequestTokens(request), input.ContextLength)
+	}
+}
+
+// TestCoalescedTailEmitsOneUserMessageAfterConversation proves the per-task
+// memory hint rides above the conversation and all mutable text tail sections
+// coalesce into one single user message after the conversation.
+func TestCoalescedTailEmitsOneUserMessageAfterConversation(t *testing.T) {
+	builder := newTestBuilder(t, Options{})
+	input := sampleInput()
+	input.MemoryHint = []string{"keep tests green"}
+
+	request, err := builder.Build(t.Context(), input)
+	if err != nil {
+		t.Fatalf("cannot build context: %v", err)
+	}
+	convEnd := -1
+	for at, message := range request.Messages {
+		if len(message.ToolResults) > 0 && message.ToolResults[0].CallID == "call_1" {
+			convEnd = at
+		}
+	}
+	if convEnd < 0 {
+		t.Fatal("conversation tool result missing from prompt")
+	}
+	tail := request.Messages[convEnd+1:]
+	if len(tail) != 1 {
+		t.Fatalf("expected exactly 1 coalesced tail message after conversation, got %d", len(tail))
+	}
+	for _, wanted := range []string{recordSecondHalfHeading, recordResultsHeading, recordHeaderHeading, NextStepLine(input.Record)} {
+		if !strings.Contains(tail[0].Text, wanted) {
+			t.Errorf("coalesced tail message missing %q", wanted)
+		}
+	}
+}

@@ -82,6 +82,9 @@ func (screen *Screen) headerPieces() [][]span {
 	if screen.modelAlias != "" {
 		pieces = append(pieces, []span{{style: styleDim, text: screen.modelWords()}})
 	}
+	if think := screen.thinkParts(); len(think) > 0 {
+		pieces = append(pieces, think)
+	}
 	if meter := screen.contextParts(); len(meter) > 0 {
 		pieces = append(pieces, meter)
 	}

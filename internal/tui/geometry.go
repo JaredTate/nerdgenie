@@ -280,14 +280,52 @@ var zeroWidthRanges = [][2]rune{
 // and the emoji.
 var wideRanges = [][2]rune{
 	{0x1100, 0x115F},
+	{0x2705, 0x2705},
+	{0x274C, 0x274C},
+	{0x2B50, 0x2B50},
 	{0x2E80, 0xA4CF},
 	{0xAC00, 0xD7A3},
 	{0xF900, 0xFAFF},
 	{0xFE30, 0xFE6F},
 	{0xFF00, 0xFF60},
 	{0xFFE0, 0xFFE6},
-	{0x1F300, 0x1F9FF},
+	{0x1F300, 0x1FAFF},
 	{0x20000, 0x3FFFD},
+}
+
+// clipANSI shortens an already-rendered line (which may contain ANSI escape
+// codes) to at most columns visible display cells, appending a reset when an
+// escape code was opened so clipped colour does not bleed into what follows.
+func clipANSI(text string, columns int) string {
+	if columns <= 0 {
+		return ""
+	}
+	if displayWidth(text) <= columns {
+		return text
+	}
+	letters := []rune(text)
+	built := strings.Builder{}
+	used := 0
+	sawEscape := false
+	for at := 0; at < len(letters); at++ {
+		if letters[at] == escapeStart {
+			end := endOfEscape(letters, at)
+			built.WriteString(string(letters[at : end+1]))
+			sawEscape = true
+			at = end
+			continue
+		}
+		w := runeWidth(letters[at])
+		if used+w > columns {
+			break
+		}
+		built.WriteRune(letters[at])
+		used += w
+	}
+	if sawEscape {
+		built.WriteString(resetCode)
+	}
+	return built.String()
 }
 
 // inAnyRange says whether a character falls inside one of the blocks given.

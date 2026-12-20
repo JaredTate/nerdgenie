@@ -113,6 +113,7 @@ func (model *codexModel) Send(ctx context.Context, request contract.Request,
 	defer stream.finish()
 	result, err := readCodexStream(stream.reader, onDelta)
 	if err != nil {
+		stream.abort()
 		return contract.Reply{}, model.explainStreamFailure(stream, err)
 	}
 	return contract.Reply{

@@ -41,6 +41,11 @@ type BuildInput struct {
 	// ToolsOff turns the tools off, which is how the harness asks for the final
 	// report and the four review questions.
 	ToolsOff bool
+	// Auxiliary marks a one-shot tools-off helper call (visual critic, rethink,
+	// review, architecture section) so the context builder keeps only the stable
+	// Goal/Rules prefix from Record without emitting a record tail or touching
+	// the active task's eviction watermark.
+	Auxiliary bool
 	// Known is the per-task snapshot of USER.md and MEMORY.md taken at task
 	// start so mid-task memory writes do not bust the KV cache.
 	Known *string
@@ -100,6 +105,7 @@ func (real realBuilder) Build(ctx context.Context, input BuildInput) (contract.R
 		ContextLength: input.ContextLength,
 		Record:        held,
 		TaskAsk:       input.TaskAsk,
+		Auxiliary:     input.Auxiliary,
 		JobSummary:    input.JobSummary,
 		StandingOrder: input.StandingOrder,
 		RecentWork:    input.RecentWork,

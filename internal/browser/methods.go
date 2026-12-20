@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"time"
 
 	"github.com/JaredTate/nerdgenie/internal/contract"
 )
@@ -179,6 +180,44 @@ func (browser *Browser) LoginFill(ctx context.Context, fields contract.LoginFiel
 	}
 	browser.rememberPage(diff.Snapshot.URL)
 	return diff, nil
+}
+
+// parkIdleDeadline caps how long parking an idle browser tab on about:blank may take.
+const parkIdleDeadline = 5 * time.Second
+
+// ParkIdle unloads any open page by closing extra tabs and navigating the
+// active tab to about:blank when a worker is currently running on a non-blank
+// page. This prevents heavy pages (such as WebGL under SwiftShader) from
+// burning CPU in the background after a task ends, without starting a stopped
+// worker, charging site budgets, or extending the worker's idle timer.
+func (browser *Browser) ParkIdle(ctx context.Context) error {
+	browser.guard.Lock()
+	if browser.closed || browser.talker == nil || browser.page == "" || browser.page == "about:blank" {
+		browser.guard.Unlock()
+		return nil
+	}
+	talker := browser.talker
+	browser.guard.Unlock()
+
+	parkCtx, done := context.WithTimeout(ctx, parkIdleDeadline)
+	defer done()
+
+	var listed tabsAnswer
+	if err := talker.call(parkCtx, "tabs", map[string]any{"action": string(contract.TabList)}, &listed); err == nil && len(listed.Tabs) > 1 {
+		for _, tab := range listed.Tabs {
+			if tab.Active {
+				continue
+			}
+			var ignored tabsAnswer
+			_ = talker.call(parkCtx, "tabs", map[string]any{"action": string(contract.TabClose), "tabId": tab.ID}, &ignored)
+		}
+	}
+	var blank contract.Snapshot
+	if err := talker.call(parkCtx, "open", map[string]any{"url": "about:blank"}, &blank); err != nil {
+		return err
+	}
+	browser.rememberPage("about:blank")
+	return nil
 }
 
 // Health says whether the worker is alive and what it is driving.

@@ -5,6 +5,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"sync/atomic"
 )
 
 // openStream is one answer whose body is still arriving: the reader to walk, the
@@ -14,8 +15,16 @@ type openStream struct {
 	reader io.Reader
 	// watch says afterwards whether the call was cut short for going quiet.
 	watch *stallWatch
-	// finish closes the body and releases the call's context.
+	// aborted marks a stream cut short by a parse or protocol error so finish
+	// closes immediately instead of draining a runaway response.
+	aborted atomic.Bool
+	// finish drains any small remainder, closes the body, and releases the call's context.
 	finish func()
+}
+
+// abort marks the stream as ended early by an error so finish skips draining.
+func (stream *openStream) abort() {
+	stream.aborted.Store(true)
 }
 
 // openStreamedCall sends one request and returns its answer's body, already
@@ -59,16 +68,24 @@ func openStreamedCall(ctx context.Context, options Options, modelName, address s
 	}
 	if answer.StatusCode != http.StatusOK {
 		refusal := readRefusal(answer)
+		_, _ = io.Copy(io.Discard, io.LimitReader(answer.Body, maxDrainBytes))
 		answer.Body.Close()
 		stop()
 		return nil, failureFromStatus(modelName, answer, refusal, options.Clock.Now())
 	}
 	watch.markOpened()
-	return &openStream{
+	stream := &openStream{
 		reader: watchingReader{inner: answer.Body, watch: watch},
 		watch:  watch,
-		finish: func() { answer.Body.Close(); stop() },
-	}, nil
+	}
+	stream.finish = func() {
+		if callCtx.Err() == nil && !watch.stalled.Load() && !stream.aborted.Load() {
+			_, _ = io.Copy(io.Discard, io.LimitReader(answer.Body, maxDrainBytes))
+		}
+		answer.Body.Close()
+		stop()
+	}
+	return stream, nil
 }
 
 // withCallDeadline gives the call a deadline of its own when the caller brought

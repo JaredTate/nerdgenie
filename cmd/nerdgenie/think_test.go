@@ -111,3 +111,30 @@ func TestTheThinkCommandIsRegisteredWithAHelpLine(t *testing.T) {
 		t.Errorf("/%s has no help line, and the palette shows one for every command", thinkName)
 	}
 }
+
+// TestStatusCarriesTheThinkLevelAndUpdatesImmediatelyOnThink holds that the
+// status envelope carries the active thinking level at startup and updates it
+// immediately when "/think" changes it.
+func TestStatusCarriesTheThinkLevelAndUpdatesImmediatelyOnThink(t *testing.T) {
+	running := anAgentWithASocket(t)
+	defer func() { _ = running.close() }()
+
+	name := running.currentModel()
+	running.busyGuard.Lock()
+	for at := range running.settings.Models {
+		if running.settings.Models[at].Name == name {
+			running.settings.Models[at].Think = contract.ThinkLow
+		}
+	}
+	running.busyGuard.Unlock()
+
+	if got := running.statusForAScreen()[contract.StatusFieldThink]; got != string(contract.ThinkLow) {
+		t.Fatalf("status think level at startup is %q, want %q", got, contract.ThinkLow)
+	}
+
+	runTheThinkCommand(t, running, "high")
+
+	if got := running.statusForAScreen()[contract.StatusFieldThink]; got != string(contract.ThinkHigh) {
+		t.Fatalf("status think level after /think high is %q, want %q", got, contract.ThinkHigh)
+	}
+}

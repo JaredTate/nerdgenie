@@ -99,6 +99,12 @@ func (screen *Screen) welcomeRows(height int) []string {
 		line := row{}
 		line.add(styleDim, modelLabel)
 		line.add(styleAccent, screen.modelAlias)
+		if think := screen.thinkParts(); len(think) > 0 {
+			line.add(styleDim, " · ")
+			for _, part := range think {
+				line.addSpan(part)
+			}
+		}
 		middle = append(middle, "", screen.centred(line))
 	}
 	middle = append(middle, "")

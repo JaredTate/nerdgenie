@@ -26,6 +26,7 @@ func (running *agent) statusForAScreen() map[string]string {
 	}
 	if running.model != nil {
 		fields[contract.StatusFieldModel] = running.model.Name()
+		fields[contract.StatusFieldThink] = string(running.reportedThinkLevel(running.model.Name()))
 		fields[contract.StatusFieldBudget] = running.budgetLine()
 	}
 	if running.watched != nil {

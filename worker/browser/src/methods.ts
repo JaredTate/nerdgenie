@@ -16,7 +16,7 @@ import { keepFresh } from "./fresh.js";
 import { settle } from "./settle.js";
 import { tabsMethod } from "./tabs.js";
 import type { Session } from "./session.js";
-import type { Diff, MethodName, WorkerRequest } from "./types.js";
+import type { Diff, MethodName, Snapshot, WorkerRequest } from "./types.js";
 
 /** What every method is: a session, some parameters, and a result object. */
 type Method = (session: Session, params: Record<string, unknown>) => Promise<Record<string, unknown>>;
@@ -29,8 +29,35 @@ const open: Method = async (session, params) => {
   session.beginAction();
   const page = session.currentPageOrNone() ?? (await session.chrome.context.newPage());
   session.makeActive(page);
-  await keepFresh(page, String(params["url"]));
-  await page.goto(String(params["url"]), {
+  const target = String(params["url"]);
+  if (target === "about:blank") {
+    const waiting = session.takeOpenDialog(page);
+    if (waiting !== undefined) {
+      await waiting.dismiss().catch(() => {});
+    }
+    await keepFresh(page, target);
+    await page.goto(target, {
+      waitUntil: "domcontentloaded",
+      timeout: GO_TO_LIMIT_MS,
+    });
+    const blank: Snapshot = {
+      url: "about:blank",
+      title: "",
+      tabId: session.tabId(page),
+      elements: [],
+      text: "",
+      belowFold: 0,
+      hiddenYetDrawn: 0,
+      dialog: null,
+      download: null,
+      wall: null,
+      errors: [],
+    };
+    session.rememberSnapshot(blank);
+    return { ...blank };
+  }
+  await keepFresh(page, target);
+  await page.goto(target, {
     waitUntil: "domcontentloaded",
     timeout: GO_TO_LIMIT_MS,
   });

@@ -55,11 +55,25 @@ func thinkLevelInWords(level contract.Think) string {
 // thinkLevelOf is how hard one model alias is set to think right now, which is
 // what config.toml said unless "/think" has changed it this session.
 func (running *agent) thinkLevelOf(name string) contract.Think {
+	running.busyGuard.Lock()
+	defer running.busyGuard.Unlock()
 	alias, found := aliasNamed(running.settings, name)
 	if !found {
 		return contract.ThinkDefault
 	}
 	return alias.Think
+}
+
+// reportedThinkLevel is the active thinking level reported to attached screens
+// for one model alias, including a local loopback server's off default.
+func (running *agent) reportedThinkLevel(name string) contract.Think {
+	running.busyGuard.Lock()
+	defer running.busyGuard.Unlock()
+	alias, found := aliasNamed(running.settings, name)
+	if !found {
+		return contract.ThinkDefault
+	}
+	return provider.EffectiveThink(alias)
 }
 
 // useTheThinkLevel asks the model in use to think at one level for the rest of
@@ -68,7 +82,9 @@ func (running *agent) thinkLevelOf(name string) contract.Think {
 // program has no way to do.
 func (running *agent) useTheThinkLevel(level contract.Think) (string, error) {
 	name := running.currentModel()
+	running.busyGuard.Lock()
 	alias, found := aliasNamed(running.settings, name)
+	running.busyGuard.Unlock()
 	if !found {
 		return "", fmt.Errorf("config.toml names no model called %q, so run /model on its own to see the ones it does name", name)
 	}
@@ -81,7 +97,9 @@ func (running *agent) useTheThinkLevel(level contract.Think) (string, error) {
 }
 
 // rememberTheThinkLevel writes one level onto the model alias the program is
-// running on and hands it to the loop, so that the next call carries it.
+// running on, hands it to the loop so the next call carries it, and tells every
+// attached screen at once so its indicator updates without waiting for the next
+// heartbeat.
 func (running *agent) rememberTheThinkLevel(name string, level contract.Think) {
 	running.busyGuard.Lock()
 	for at := range running.settings.Models {
@@ -91,4 +109,5 @@ func (running *agent) rememberTheThinkLevel(name string, level contract.Think) {
 	}
 	running.busyGuard.Unlock()
 	running.loop.UseThink(name, level)
+	running.tellTheScreens()
 }

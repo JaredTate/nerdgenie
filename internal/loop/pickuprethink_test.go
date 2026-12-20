@@ -57,7 +57,7 @@ func TestAPickedUpTaskWithAFailureOpensWithARethink(t *testing.T) {
 	if !asked.ToolsOff || asked.Messages[len(asked.Messages)-1].Text != loop.TheRethinkQuestion {
 		t.Fatalf("the pick-up's first call is not the rethink with the tools off:\n%s", wholeRequestText(asked))
 	}
-	background := asked.Messages[0].Text
+	background := asked.Messages[len(asked.Messages)-2].Text
 	for _, words := range []string{"F1", "the notes never name the room", "the notes say the meeting is at noon"} {
 		if !strings.Contains(background, words) {
 			t.Errorf("the rethink's background does not carry %q:\n%s", words, background)

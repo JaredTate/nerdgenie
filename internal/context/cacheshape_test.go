@@ -181,8 +181,9 @@ func TestTheTailEndsWithTheStepTheModelIsOn(t *testing.T) {
 			t.Errorf("the last message does not say %q:\n%s", wanted, last.Text)
 		}
 	}
-	if last.Text != NextStepLine(aRecordWithAPlan()) {
-		t.Errorf("the last message is not the next-step line alone:\n%s", last.Text)
+	wantStep := NextStepLine(aRecordWithAPlan())
+	if !strings.HasSuffix(last.Text, "\n\n"+wantStep) && last.Text != wantStep {
+		t.Errorf("the last message does not end with the next-step line:\n%s", last.Text)
 	}
 
 	noPlan := aRecordWithAPlan()

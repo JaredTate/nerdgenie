@@ -24,9 +24,33 @@ const (
 // numbers beside it, and the cache share is in the header's own colours.
 func (screen *Screen) modelPanelLines() []row {
 	width := screen.panelTextWidth()
-	lines := appendPanelWords(nil, styleDim, screen.modelAlias, width)
+	lines := []row{}
+	think := screen.thinkParts()
+	if screen.modelAlias != "" {
+		first := row{}
+		first.add(styleDim, screen.modelAlias)
+		if len(think) > 0 {
+			combined := row{}
+			combined.add(styleDim, screen.modelAlias+" · ")
+			for _, part := range think {
+				combined.addSpan(part)
+			}
+			if combined.width <= width {
+				first = combined
+				think = nil
+			}
+		}
+		lines = append(lines, cutRowWithEllipsis(first, width))
+	}
 	if screen.modelFile != "" {
 		lines = appendPanelWords(lines, styleDim, screen.modelFile, width)
+	}
+	if len(think) > 0 {
+		line := row{}
+		for _, part := range think {
+			line.addSpan(part)
+		}
+		lines = append(lines, cutRowWithEllipsis(line, width))
 	}
 	if screen.promptSpeed != "" {
 		lines = appendPanelWords(lines, styleDim, "prefill "+screen.promptSpeed+" tok/s", width)
@@ -70,7 +94,15 @@ func (screen *Screen) nowPanelLines() []row {
 		return nil
 	}
 	width := screen.panelTextWidth()
-	lines := appendPanelWords(nil, screen.stateStyle(), screen.stateWords(), width)
+	stateLine := row{}
+	stateLine.add(screen.stateStyle(), screen.stateWords())
+	if screen.state == stateThinking {
+		if mark := screen.thinkMark(); mark.text != "" {
+			stateLine.add(styleDim, " · ")
+			stateLine.addSpan(mark)
+		}
+	}
+	lines := []row{cutRowWithEllipsis(stateLine, width)}
 	if call := screen.callInFlight(); call != "" {
 		line := row{}
 		line.addSpan(markRunning.span())

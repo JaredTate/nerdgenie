@@ -136,7 +136,7 @@ func FuzzDecodeSocketEnvelope(f *testing.F) {
 
 func TestTheStatusMessageFieldsAndStateWordsAreNamedOnce(t *testing.T) {
 	fields := []string{
-		contract.StatusFieldModel, contract.StatusFieldTask, contract.StatusFieldTaskState,
+		contract.StatusFieldModel, contract.StatusFieldThink, contract.StatusFieldTask, contract.StatusFieldTaskState,
 		contract.StatusFieldTokensIn, contract.StatusFieldTokensOut, contract.StatusFieldCost,
 		contract.StatusFieldBudget, contract.StatusFieldState, contract.StatusFieldTool,
 		contract.StatusFieldToolLine, contract.StatusFieldCommands, contract.StatusFieldHealthy,

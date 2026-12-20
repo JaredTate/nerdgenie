@@ -97,8 +97,11 @@ type anthropicReply struct {
 func readAnthropicStream(stream *openStream, modelName string, options Options,
 	onDelta func(delta string)) (contract.Reply, error) {
 	reply, err := parseAnthropicStream(stream.reader, modelName, options, onDelta)
-	if err != nil && stream.watch.stalled.Load() {
-		return contract.Reply{}, stream.watch.explain(modelName, err)
+	if err != nil {
+		stream.abort()
+		if stream.watch.stalled.Load() {
+			return contract.Reply{}, stream.watch.explain(modelName, err)
+		}
 	}
 	return reply, err
 }

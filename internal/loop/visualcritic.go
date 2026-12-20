@@ -105,35 +105,20 @@ func (running *run) critiqueThePictures(ctx context.Context, held contract.Recor
 		"\nFix these defects, take fresh screenshots to verify, then close.", nil
 }
 
-// askVisualCritic sends a zero-history, tools-off request carrying only the
-// task goal, done lines, upcoming out-of-scope tasks, and latest screenshots.
-// Keeping Tools (with ToolsOff: true) and Known matches the active task's
-// cached prefix so the local daemon reuses KV cache instead of cold-prefilling.
+// askVisualCritic sends a zero-history, tools-off request carrying the active
+// task's stable prefix plus only the task brief, latest screenshots, and critic
+// rubric so the local daemon reuses KV cache without leaking builder chat.
 func (running *run) askVisualCritic(ctx context.Context, brief string, pictures []labeledPicture) string {
 	results := make([]contract.ToolResult, 0, len(pictures))
 	for _, entry := range pictures {
 		results = append(results, contract.ToolResult{Label: entry.label, Picture: entry.picture})
 	}
-	request, err := running.theLoop.options.Context.Build(ctx, BuildInput{
-		Messages: []contract.Message{
-			{Role: contract.RoleUser, Text: brief},
-			{Role: contract.RoleUser, ToolResults: results},
-			{Role: contract.RoleUser, Text: TheVisualCriticPrompt},
-		},
-		Tools:         running.specs(),
-		Known:         running.known,
-		ToolsOff:      true,
-		ContextLength: running.theLoop.options.Model.ContextLength(),
+	input := running.auxiliaryPrefix(ctx, []contract.Message{
+		{Role: contract.RoleUser, Text: brief},
+		{Role: contract.RoleUser, ToolResults: results},
+		{Role: contract.RoleUser, Text: TheVisualCriticPrompt},
 	})
-	if err != nil {
-		return ""
-	}
-	running.theLoop.applyToolsOffThink(&request)
-	reply, err := running.theLoop.options.Model.Send(ctx, request, nil)
-	if err != nil {
-		return ""
-	}
-	return repair.StripThinking(reply.Text)
+	return running.theLoop.sendWithToolsOff(ctx, input)
 }
 
 // visualCriticBrief formats only the task's goal, done lines, and upcoming

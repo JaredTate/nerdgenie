@@ -70,7 +70,7 @@ func TestEmptyTaskIDDoesNotResetEvictionWatermark(t *testing.T) {
 
 	// First build overflows and establishes an eviction watermark for task 42.
 	first, err := builder.Build(context.Background(), BuildInput{
-		ContextLength: 12000,
+		ContextLength: 7500,
 		Record:        taskRec,
 		Messages:      history,
 	})
@@ -101,7 +101,7 @@ func TestEmptyTaskIDDoesNotResetEvictionWatermark(t *testing.T) {
 	// first kept message (same eviction watermark), not shift back to an older message.
 	nextHistory := append(append([]contract.Message(nil), history...), contract.Message{Role: contract.RoleAssistant, Text: "tiny follow-up"})
 	second, err := builder.Build(context.Background(), BuildInput{
-		ContextLength: 12000,
+		ContextLength: 7500,
 		Record:        taskRec,
 		Messages:      nextHistory,
 	})
@@ -171,5 +171,68 @@ func TestWhatIsKnownSitsBeforePerTask(t *testing.T) {
 	}
 	if knownIdx > jobIdx {
 		t.Errorf("whatIsKnown (%d) must sit before perTask/job (%d) for cross-task KV cache reuse", knownIdx, jobIdx)
+	}
+}
+
+// TestAuxiliaryPreservesRulesStablePrefixAndSkipsEvictionAndTail proves that an
+// Auxiliary call carrying a Record with Rules keeps parts.Stable byte-identical
+// to the working call, uses MaxToolsOffPicturesShown, and omits the record tail.
+func TestAuxiliaryPreservesRulesStablePrefixAndSkipsEvictionAndTail(t *testing.T) {
+	builder := newGoldenBuilder(t)
+	taskRec := contract.Record{
+		Header: contract.Header{Kind: contract.RecordTask, ID: "99", Status: contract.StatusRunning},
+		Goal:   contract.Goal{Ask: "build a clean dashboard"},
+		Rules:  contract.Rules{Corrections: []contract.Correction{{ID: "c1", Text: "use metric units everywhere"}}},
+		Work:   contract.Work{Plan: []contract.PlanStep{{Number: 1, Text: "render HUD"}}},
+	}
+	working, err := builder.Build(context.Background(), BuildInput{
+		ContextLength: 32000,
+		Record:        taskRec,
+		Messages:      []contract.Message{{Role: contract.RoleUser, Text: "build a clean dashboard"}},
+	})
+	if err != nil {
+		t.Fatalf("working Build failed: %v", err)
+	}
+	aux, err := builder.Build(context.Background(), BuildInput{
+		ContextLength: 32000,
+		Auxiliary:     true,
+		Record:        taskRec,
+		Messages: []contract.Message{{
+			Role: contract.RoleUser,
+			Text: "critic check",
+			ToolResults: []contract.ToolResult{
+				{Label: "r1", Picture: "pic1"},
+				{Label: "r2", Picture: "pic2"},
+				{Label: "r3", Picture: "pic3"},
+			},
+		}},
+	})
+	if err != nil {
+		t.Fatalf("auxiliary Build failed: %v", err)
+	}
+	workingStable := theMessageHeaded(working, recordFirstHalfHeading)
+	auxStable := theMessageHeaded(aux, recordFirstHalfHeading)
+	if workingStable == "" || workingStable != auxStable {
+		t.Fatalf("auxiliary stable prefix diverged from working:\n--- working ---\n%s\n--- aux ---\n%s", workingStable, auxStable)
+	}
+	if !strings.Contains(auxStable, "use metric units everywhere") {
+		t.Errorf("auxiliary stable prefix dropped Record.Rules correction:\n%s", auxStable)
+	}
+	if body := theMessageHeaded(aux, recordSecondHalfHeading); body != "" {
+		t.Errorf("auxiliary call unexpectedly emitted a record body tail:\n%s", body)
+	}
+	if header := theMessageHeaded(aux, recordHeaderHeading); header != "" {
+		t.Errorf("auxiliary call unexpectedly emitted a record header tail:\n%s", header)
+	}
+	pictures := 0
+	for _, message := range aux.Messages {
+		for _, result := range message.ToolResults {
+			if result.Picture != "" {
+				pictures++
+			}
+		}
+	}
+	if pictures != MaxToolsOffPicturesShown {
+		t.Errorf("auxiliary call kept %d pictures, want MaxToolsOffPicturesShown (%d)", pictures, MaxToolsOffPicturesShown)
 	}
 }

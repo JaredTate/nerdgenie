@@ -71,6 +71,20 @@ func CheckThink(alias contract.ModelAlias, level contract.Think) error {
 	return nil
 }
 
+// EffectiveThink returns the active thinking level a model alias uses when no
+// per-request override is set. A local loopback OpenAI-compatible server
+// defaults to off when the alias leaves think empty, matching enable_thinking:
+// false on the wire; every other model reports whatever its alias names.
+func EffectiveThink(alias contract.ModelAlias) contract.Think {
+	if alias.Think != contract.ThinkDefault {
+		return alias.Think
+	}
+	if alias.Provider == contract.ProviderOpenAI && isLoopbackBaseAddress(alias.BaseAddress) {
+		return contract.ThinkOff
+	}
+	return contract.ThinkDefault
+}
+
 // asksForThinking says whether a level asks the model to think at all, which is
 // every level above off. The empty default asks for nothing, and a provider
 // that has to say one way or the other treats it as it treated it before this

@@ -32,7 +32,6 @@ import (
 
 	"github.com/JaredTate/nerdgenie/internal/contract"
 	"github.com/JaredTate/nerdgenie/internal/record"
-	"github.com/JaredTate/nerdgenie/internal/repair"
 )
 
 // The bounds of the rethink.
@@ -250,25 +249,11 @@ func (running *run) theRethinkBackground(ctx context.Context) (label string, bac
 func (running *run) askForARethink(ctx context.Context, background string, question string) string {
 	ctx, done := running.theLoop.timeForTheReview(ctx)
 	defer done()
-	request, err := running.theLoop.options.Context.Build(ctx, BuildInput{
-		Messages: []contract.Message{
-			{Role: contract.RoleUser, Text: background},
-			{Role: contract.RoleUser, Text: question},
-		},
-		Tools:         running.specs(),
-		Known:         running.known,
-		ToolsOff:      true,
-		ContextLength: running.theLoop.options.Model.ContextLength(),
+	input := running.auxiliaryPrefix(ctx, []contract.Message{
+		{Role: contract.RoleUser, Text: background},
+		{Role: contract.RoleUser, Text: question},
 	})
-	if err != nil {
-		return ""
-	}
-	running.theLoop.applyToolsOffThink(&request)
-	reply, err := running.theLoop.options.Model.Send(ctx, request, nil)
-	if err != nil {
-		return ""
-	}
-	return repair.StripThinking(reply.Text)
+	return running.theLoop.sendWithToolsOff(ctx, input)
 }
 
 // readTheRethink reads the five labelled lines off the answer. A label the

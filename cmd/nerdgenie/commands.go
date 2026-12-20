@@ -112,6 +112,7 @@ func (running *agent) useTheModel(alias string) error {
 	running.busyGuard.Lock()
 	running.modelInUse = alias
 	running.busyGuard.Unlock()
+	running.tellTheScreens()
 	return nil
 }
 

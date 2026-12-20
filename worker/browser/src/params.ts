@@ -64,6 +64,9 @@ function checkOpen(params: Record<string, unknown>): void {
     "url",
     'The open method needs a url, such as "https://example.com/".',
   );
+  if (url === "about:blank") {
+    return;
+  }
   let scheme = "";
   try {
     scheme = new URL(url).protocol;

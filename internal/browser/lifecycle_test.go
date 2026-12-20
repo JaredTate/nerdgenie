@@ -242,3 +242,62 @@ func TestTheWaitBetweenAttemptsDoublesAndThenStops(t *testing.T) {
 		t.Fatalf("the fiftieth attempt waits %s, and the cap is %s", got, longestRestartWait)
 	}
 }
+
+// ParkIdle leaves a stopped worker untouched, closes extra tabs and parks an
+// open page on about:blank without restarting or bumping idle state, and is a
+// no-op once already parked.
+func TestParkIdleUnloadsOpenPagesWithoutStartingAStoppedWorker(t *testing.T) {
+	world := newWorld(t)
+	var seen []string
+	browser := world.browser(t, func(options *Options) {
+		options.Start = world.startedBy(scriptedStart(healthyThen(func(line []byte) string {
+			text := string(line)
+			id := identifierIn(line)
+			switch {
+			case strings.Contains(text, `"method":"tabs"`) && strings.Contains(text, `"action":"list"`):
+				seen = append(seen, "tabs:list")
+				return `{"jsonrpc":"2.0","id":` + id + `,"result":{"tabs":[{"id":"t1","url":"http://127.0.0.1:8080/","title":"Sim","active":true},{"id":"t2","url":"http://127.0.0.1:8080/extra","title":"Extra"}]}}` + "\n"
+			case strings.Contains(text, `"method":"tabs"`) && strings.Contains(text, `"action":"close"`):
+				seen = append(seen, "tabs:close:t2")
+				return `{"jsonrpc":"2.0","id":` + id + `,"result":{"tabs":[{"id":"t1","url":"http://127.0.0.1:8080/","title":"Sim","active":true}]}}` + "\n"
+			case strings.Contains(text, `"url":"about:blank"`):
+				seen = append(seen, "open:about:blank")
+				return `{"jsonrpc":"2.0","id":` + id + `,"result":{"url":"about:blank","title":"","tabId":"t1","elements":[],"belowFold":0}}` + "\n"
+			default:
+				seen = append(seen, "open:page")
+				return `{"jsonrpc":"2.0","id":` + id + `,"result":{"url":"http://127.0.0.1:8080/","title":"Sim","tabId":"t1","elements":[],"belowFold":0}}` + "\n"
+			}
+		})))
+	})
+
+	// Calling ParkIdle before any browser use must NOT start Chrome.
+	if err := browser.ParkIdle(context.Background()); err != nil {
+		t.Fatalf("ParkIdle on stopped worker failed: %v", err)
+	}
+	if browser.Running() {
+		t.Fatal("ParkIdle started a stopped browser worker")
+	}
+
+	// Open a page, then park it.
+	if _, err := browser.Open(context.Background(), "http://127.0.0.1:8080/"); err != nil {
+		t.Fatalf("Open failed: %v", err)
+	}
+	if err := browser.ParkIdle(context.Background()); err != nil {
+		t.Fatalf("ParkIdle failed: %v", err)
+	}
+	if got := browser.CurrentAddress(); got != "about:blank" {
+		t.Fatalf("after ParkIdle, CurrentAddress() = %q, want about:blank", got)
+	}
+	want := "open:page,tabs:list,tabs:close:t2,open:about:blank"
+	if got := strings.Join(seen, ","); got != want {
+		t.Fatalf("ParkIdle RPC sequence = %q, want %q", got, want)
+	}
+
+	// A second ParkIdle while already on about:blank must be a no-op.
+	if err := browser.ParkIdle(context.Background()); err != nil {
+		t.Fatalf("second ParkIdle failed: %v", err)
+	}
+	if got := strings.Join(seen, ","); got != want {
+		t.Fatalf("second ParkIdle sent unexpected RPCs: %q", got)
+	}
+}

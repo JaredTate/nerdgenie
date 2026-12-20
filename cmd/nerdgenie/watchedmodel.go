@@ -32,9 +32,9 @@ type watchedModel struct {
 	// once rather than at the next heartbeat.
 	changed func()
 
-	guard     sync.Mutex
-	callBegan time.Time
-	streamed  int
+	guard         sync.Mutex
+	callBegan     time.Time
+	streamedBytes int
 	// toldAt is when the screen was last told the count moved, so that a
 	// reply of many small chunks tells it at most twice a second.
 	toldAt     time.Time
@@ -115,7 +115,7 @@ func (watched *watchedModel) Send(ctx context.Context, request contract.Request,
 func (watched *watchedModel) counting(onDelta func(delta string)) func(delta string) {
 	return func(delta string) {
 		watched.guard.Lock()
-		watched.streamed += len(delta) / tokensPerWord
+		watched.streamedBytes += len(delta)
 		due := watched.countIsDue()
 		watched.guard.Unlock()
 		if due {
@@ -131,7 +131,7 @@ func (watched *watchedModel) counting(onDelta func(delta string)) func(delta str
 // its thinking and its tool calls, to the count of the call in progress.
 func (watched *watchedModel) countUnseen(characters int) {
 	watched.guard.Lock()
-	watched.streamed += characters / tokensPerWord
+	watched.streamedBytes += characters
 	due := watched.countIsDue()
 	watched.guard.Unlock()
 	if due {
@@ -159,7 +159,7 @@ func (watched *watchedModel) countIsDue() bool {
 func (watched *watchedModel) callBegins() {
 	watched.guard.Lock()
 	watched.callBegan = watched.clock.Now()
-	watched.streamed = 0
+	watched.streamedBytes = 0
 	watched.toldAt = watched.callBegan
 	watched.guard.Unlock()
 	watched.tellSomebody()
@@ -225,7 +225,7 @@ func (watched *watchedModel) fillStatus(fields map[string]string) {
 	}
 	if !watched.callBegan.IsZero() {
 		fields[contract.StatusFieldCallStarted] = watched.callBegan.UTC().Format(time.RFC3339)
-		fields[contract.StatusFieldStreamed] = strconv.Itoa(watched.streamed)
+		fields[contract.StatusFieldStreamed] = strconv.Itoa(watched.streamedBytes / tokensPerWord)
 	}
 }
 

@@ -236,6 +236,11 @@ describe("checking the parameters of each method", () => {
     );
   });
 
+  it("accepts open with about:blank for idle tab parking", () => {
+    const parsed = parseLine('{"jsonrpc":"2.0","id":13,"method":"open","params":{"url":"about:blank"}}');
+    expect(parsed.kind).toBe("request");
+  });
+
   it("accepts loginFill without a code", () => {
     const parsed = parseLine(
       '{"jsonrpc":"2.0","id":9,"method":"loginFill","params":{"usernameRef":"e2","passwordRef":"e3","username":"someone","password":"secret"}}',

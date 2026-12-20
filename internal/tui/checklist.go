@@ -81,6 +81,201 @@ func (screen *Screen) checklistItems() []panelLine {
 	return append(items, panelLine{drawn: progress[0]})
 }
 
+// checklistItemsWithin builds the same checklist bounded to at most budget rows
+// so lower panel groups (STATE, FAILURES, ROUND) are not pushed off the bottom
+// of the terminal when a long job and plan are running at the same time.
+func (screen *Screen) checklistItemsWithin(budget int) []panelLine {
+	items := screen.checklistHeader()
+	if len(items) == 0 {
+		return nil
+	}
+	width := screen.panelTextWidth()
+	rowBudget := budget - len(items) - 3
+	if rowBudget < 1 {
+		return screen.checklistItems()
+	}
+
+	if screen.job == "" {
+		steps := planSteps(screen.plan)
+		if len(steps) == 0 {
+			return items
+		}
+		rows := compactPlanStepLines(steps, 0, width, rowBudget)
+		items = append(items, panelLine{drawn: panelRule(width)})
+		items = append(items, withoutTargets(rows)...)
+		items = append(items, panelLine{drawn: panelRule(width)})
+		progress := appendPanelWords(nil, styleAccent, strconv.Itoa(stepsDone(steps))+" of "+strconv.Itoa(len(steps))+" done", width)
+		return append(items, panelLine{drawn: progress[0]})
+	}
+
+	tasks := contract.ParseJobTaskLines(screen.jobTasks)
+	if len(tasks) == 0 {
+		return items
+	}
+	done := 0
+	runningAt := -1
+	firstOpen := -1
+	for at, task := range tasks {
+		if task.Done {
+			done++
+		} else if firstOpen < 0 {
+			firstOpen = at
+		}
+		if task.TaskID != "" && task.TaskID == screen.jobTask {
+			runningAt = at
+		}
+	}
+	focus := runningAt
+	if focus < 0 {
+		focus = max(firstOpen, 0)
+	}
+
+	steps := planSteps(screen.plan)
+	planLines := []row{}
+	if runningAt >= 0 && len(steps) > 0 {
+		markers := 0
+		if focus > 0 {
+			markers++
+		}
+		if focus+1 < len(tasks) {
+			markers++
+		}
+		// Leave room for the running task row plus any earlier/more summary lines.
+		maxSteps := min(len(steps), max(rowBudget-1-markers, 0))
+		if rowBudget >= 6 && maxSteps > rowBudget-4 {
+			maxSteps = max(rowBudget-4, 1)
+		}
+		if maxSteps > 0 {
+			planLines = compactPlanStepLines(steps, stepIndent, width, maxSteps)
+		}
+	}
+
+	// Pick a contiguous slice [start, end) of tasks containing focus so the
+	// running task, its plan steps, and adjacent tasks all fit within rowBudget.
+	start, end := focus, focus+1
+	used := func(s, e int) int {
+		n := (e - s) + len(planLines)
+		if s > 0 {
+			n++
+		}
+		if e < len(tasks) {
+			n++
+		}
+		return n
+	}
+	for {
+		grew := false
+		// Prefer showing upcoming tasks first, then a couple of recent finished ones.
+		if end < len(tasks) && used(start, end+1) <= rowBudget {
+			end++
+			grew = true
+		}
+		if start > 0 && used(start-1, end) <= rowBudget {
+			start--
+			grew = true
+		}
+		if !grew {
+			break
+		}
+	}
+
+	rows := []panelLine{}
+	if start > 0 {
+		allDone := true
+		for at := 0; at < start; at++ {
+			if !tasks[at].Done {
+				allDone = false
+				break
+			}
+		}
+		summary := row{}
+		if allDone {
+			summary.addSpan(markDone.span())
+			summary.add(styleDim, cutWithEllipsis(strconv.Itoa(start)+" earlier tasks done", width-summary.width))
+		} else {
+			summary.add(styleDim, cutWithEllipsis("… "+strconv.Itoa(start)+" earlier tasks", width))
+		}
+		rows = append(rows, panelLine{drawn: summary})
+	}
+	for at := start; at < end; at++ {
+		task := tasks[at]
+		running := at == runningAt
+		rows = append(rows, panelLine{drawn: jobTaskLine(task, running, screen.taskTook(task, running), width), target: taskTarget(task.TaskID)})
+		if running && len(planLines) > 0 {
+			rows = append(rows, withoutTargets(planLines)...)
+		}
+	}
+	if end < len(tasks) {
+		more := appendPanelWords(nil, styleDim, "and "+strconv.Itoa(len(tasks)-end)+" more tasks", width)
+		rows = append(rows, panelLine{drawn: more[0]})
+	}
+
+	items = append(items, panelLine{drawn: panelRule(width)})
+	items = append(items, rows...)
+	items = append(items, panelLine{drawn: panelRule(width)})
+	progress := appendPanelWords(nil, styleAccent, strconv.Itoa(done)+" of "+strconv.Itoa(len(tasks))+" done", width)
+	return append(items, panelLine{drawn: progress[0]})
+}
+
+// compactPlanStepLines draws plan steps within maxRows lines, keeping the
+// active (first undone) step visible with an indicator if steps were trimmed.
+func compactPlanStepLines(steps []planStep, indent int, width int, maxRows int) []row {
+	if maxRows <= 0 || len(steps) == 0 {
+		return nil
+	}
+	if len(steps) <= maxRows {
+		return planStepLines(steps, indent, width)
+	}
+	active := len(steps) - 1
+	for at, step := range steps {
+		if !step.done {
+			active = at
+			break
+		}
+	}
+	// Show steps starting just before active so the person sees what just finished
+	// and what is running now.
+	start := max(active-1, 0)
+	room := maxRows - 1 // reserve one line for "and N more steps"
+	if room < 1 {
+		room = 1
+	}
+	end := min(start+room, len(steps))
+	if end-start < room && start > 0 {
+		start = max(end-room, 0)
+	}
+	lines := []row{}
+	pointed := false
+	for at := 0; at < start; at++ {
+		if !steps[at].done {
+			pointed = true
+			break
+		}
+	}
+	for at := start; at < end; at++ {
+		step := steps[at]
+		mark := markPlanned
+		switch {
+		case step.done:
+			mark = markDone
+		case !pointed:
+			mark, pointed = markRunning, true
+		}
+		line := row{}
+		line.blanks(indent)
+		line.addSpan(mark.span())
+		line.add(mark.wordsStyle(), cutWithEllipsis(step.text, width-line.width))
+		lines = append(lines, line)
+	}
+	if hidden := len(steps) - (end - start); hidden > 0 {
+		line := row{}
+		line.blanks(indent)
+		line.add(styleDim, cutWithEllipsis("and "+strconv.Itoa(hidden)+" more steps", width-indent))
+		lines = append(lines, line)
+	}
+	return lines
+}
+
 // checklistHeader names what is being worked on: "JOB 4 · Tater Tots Tetris"
 // while a job's task is running, with the job's ask on a dim line under it when
 // the job has no name, so an older job still says what it is; "TASK 17 · Post
@@ -254,6 +449,7 @@ func jobTaskLine(task contract.JobTask, running bool, took string, width int) ro
 	}
 	line.add(mark.wordsStyle(), cutWithEllipsis(task.Text, width-line.width-displayWidth(timePart(took))))
 	line.add(styleDim, timePart(took))
+	line.keepWithin(width)
 	return line
 }
 

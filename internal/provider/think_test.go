@@ -173,3 +173,33 @@ func TestThinkCapNeverRaisesOffToLow(t *testing.T) {
 		t.Fatalf("ThinkCap=low raised empty alias ThinkDefault to %q, want empty", got)
 	}
 }
+
+func TestEffectiveThinkResolvesLocalDefaultToOffAndPreservesExplicitLevels(t *testing.T) {
+	local := contract.ModelAlias{
+		Name:        "local",
+		Provider:    contract.ProviderOpenAI,
+		BaseAddress: "http://127.0.0.1:19091/v1",
+	}
+	if got := EffectiveThink(local); got != contract.ThinkOff {
+		t.Errorf("local alias with empty think resolved to %q, want %q", got, contract.ThinkOff)
+	}
+
+	local.Think = contract.ThinkHigh
+	if got := EffectiveThink(local); got != contract.ThinkHigh {
+		t.Errorf("local alias with high think resolved to %q, want %q", got, contract.ThinkHigh)
+	}
+
+	remote := contract.ModelAlias{
+		Name:        "opus",
+		Provider:    contract.ProviderAnthropic,
+		BaseAddress: "https://api.anthropic.com",
+	}
+	if got := EffectiveThink(remote); got != contract.ThinkDefault {
+		t.Errorf("remote alias with empty think resolved to %q, want empty", got)
+	}
+
+	remote.Think = contract.ThinkMedium
+	if got := EffectiveThink(remote); got != contract.ThinkMedium {
+		t.Errorf("remote alias with medium think resolved to %q, want %q", got, contract.ThinkMedium)
+	}
+}
